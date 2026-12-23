@@ -1,30 +1,30 @@
-# Athena 7 compared with ChatGPT and Claude
+# Athena 8 compared with ChatGPT and Claude
 
 **Review date · 23 December 2026** · [Return to the setup guide](../README.md)
 
-This review compares the public product documentation linked below with the behaviour implemented in [Athena.v7.py](../Athena.v7.py). Features vary by plan, device and region. This is a feature review, not a head-to-head benchmark of the models.
+This review compares the public product documentation linked below with the behaviour implemented in [Athena.v8.py](../Athena.v8.py). Features vary by plan, device and region. This review covers features. It includes no head-to-head model benchmark.
 
 ## Why replies can go wrong
 
 Four different problems can look like a model refusing to help.
 
-| Symptom | Likely explanation | What changed in Athena 7 |
+| Symptom | Likely explanation | What changed in Athena 8 |
 | --- | --- | --- |
 | A simple question triggers an argument | V4 gave the model a permanent business-adviser persona. The model could also imitate earlier replies. | Direct is the default. Strategy is optional. Old v4 answers enter as labelled reference excerpts. An original local model takes precedence over a saved persona in automatic selection. |
-| A short follow-up loses the subject | V4 used a fixed text allowance. A long reply could displace an entire earlier exchange. | V7 budgets for input and output, keeps recent exchanges and ranks earlier messages with correction cues and optional semantic matching. The Context control reports what was included. |
-| A compound question gets a partial answer | Output limits, timeouts, ambiguity and model capability can all contribute. | V7 requests ordered coverage and adds up to two automatic continuations to a length-limited text answer. Manual continuation also stays in the same turn. It cannot verify that every part was answered correctly. |
-| An answer claims that a URL works | Without retrieval the model can generate convincing but invented links. | V7 can search, read public pages and inspect individual job postings. Web answers check many links against the supplied URLs. Job searches can return a source-based list directly. A retrieved page can still be obsolete. |
+| A short follow-up loses the subject | V4 used a fixed text allowance. A long reply could displace an entire earlier exchange. | V8 budgets for input and output, keeps recent exchanges and ranks earlier messages with correction cues and optional semantic matching. The Context control reports what was included. |
+| A compound question gets a partial answer | Output limits, timeouts, ambiguity and model capability can all contribute. | V8 requests ordered coverage and can continue a length-limited ordinary chat answer up to twice. Research uses a single checked answer. Manual continuation also stays in the same turn. It cannot verify that every part was answered correctly. |
+| An answer claims that a URL works | Without retrieval the model can generate convincing but invented links. | V8 can search, read public pages, check selected dates and inspect job postings. General search citations are built from the returned sources. If checks fail, the answer can fall back to extracts. A retrieved page can still be obsolete. |
 
 ## Feature review
 
-| Capability | ChatGPT and Claude references | Athena 7 implementation and remaining gap |
+| Capability | ChatGPT and Claude references | Athena 8 implementation and remaining gap |
 | --- | --- | --- |
 | Conversational assistant | [ChatGPT overview](https://help.openai.com/en/articles/9260256-chatgpt-capabilities-overview) and [Claude projects](https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects) | **Local.** Choose an installed model and one of three styles. No hosted model weights or proprietary model routing are included. |
 | Memory and history | [ChatGPT memory](https://help.openai.com/en/articles/8590148-memory-faq) and [Claude chat search and memory](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) | **Partial.** Editable profile, searchable transcripts and opt-in keyword recall. No automatic extraction of lasting personal facts or cross-device memory. |
 | Temporary conversations | [ChatGPT Temporary Chat](https://help.openai.com/en/articles/8914046-temporary-chat-in-chatgpt) and [Claude Incognito](https://support.claude.com/en/articles/12260368-use-incognito-chats) | **Local.** Temporary messages stay out of Athena’s database. This does not control logging by the browser or other software. |
 | Projects and knowledge | [ChatGPT projects](https://help.openai.com/en/articles/10169521-projects-in-chatgpt) and [Claude projects](https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects) | **Partial.** Project briefs, pinning, grouped chats, scoped recall, multi-turn file comparisons and optional local semantic ranking of selected documents. No persistent project-wide vector index, shared repository or permission layer. |
 | Editing and branching | [ChatGPT release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes) and [Claude artifacts](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them) | **Partial.** Branch a thread, edit a prompt in a copy, regenerate an answer or write in a separate editor. Ten recent draft versions per conversation and Markdown exports. No live collaborative editor or executable artifact runtime. |
-| Search and research | [ChatGPT Search](https://help.openai.com/en/articles/9237897-searching-the-web-with-chatgpt), [Deep research](https://help.openai.com/en/articles/10500283-deep-research-in-chatgpt), [Claude Web Search](https://support.claude.com/en/articles/10684626-enable-and-use-web-search) and [Claude Research](https://support.claude.com/en/articles/11088861-use-research-on-claude) | **Partial.** Optional [Ollama search and page retrieval](https://docs.ollama.com/capabilities/web-search) attach sources on request. Typed and spoken requests support automatic lookup when enabled. Job checks inspect application language and show why pages were excluded. No autonomous investigation, logged-in browsing, automatic fact checking or guarantee that a citation supports a claim. |
+| Search and research | [ChatGPT Search](https://help.openai.com/en/articles/9237897-searching-the-web-with-chatgpt), [Deep research](https://help.openai.com/en/articles/10500283-deep-research-in-chatgpt), [Claude Web Search](https://support.claude.com/en/articles/10684626-enable-and-use-web-search) and [Claude Research](https://support.claude.com/en/articles/11088861-use-research-on-claude) | **Partial.** The [web workflow](../README.md#web-sources) supports Ollama, Firecrawl and Tavily. Deep Research uses up to three queries and six public page reads. It compares selected dates, flags some unsupported citations and saves evidence with the chat. Job searches check individual postings. Limits include uneven name matching, restricted page access and incomplete fact checks. Athena cannot open authenticated browsing sessions or guarantee that a citation supports a claim. |
 | Voice | [ChatGPT overview](https://help.openai.com/en/articles/9260256-chatgpt-capabilities-overview) and [Claude voice mode](https://support.claude.com/en/articles/11101966-use-voice-mode) | **Partial.** On-device dictation, local voice selection and interruptible spoken turns. No simultaneous two-way speech, camera feed or screen sharing. |
 | Documents and analysis | [ChatGPT capabilities](https://help.openai.com/en/articles/9260256-chatgpt-capabilities-overview) and [Claude file creation](https://support.claude.com/en/articles/12111783-create-and-edit-files-with-claude) | **Partial.** Local extraction, numeric CSV/TSV summaries and a writing editor. No general-purpose code sandbox, workbook recalculation, slide designer or built-in Office export. |
 | Visual work | [ChatGPT image tools](https://help.openai.com/en/articles/9260256-chatgpt-capabilities-overview) and [Claude visuals](https://support.claude.com/en/articles/9002504-can-claude-produce-images) | **Local integration.** Vision models can inspect supported pictures and sampled video frames. ComfyUI can render text prompts as PNGs or short silent MP4s. No built-in image editor or continuous audiovisual understanding. |
@@ -47,6 +47,8 @@ Run **Settings → Check model quality** for six synthetic, local prompts and in
 
 | Test | Prompt or procedure | Passing behaviour |
 | --- | --- | --- |
+| Names | Search for a public figure and their company, then repeat with the company name split into two words. | Inspect the terms, page matches and links. Uncertain matches should remain uncertain. |
+| Follow-up | Say “dig deeper”, then switch to Private and attach a saved copy. | The online step shows the provider and earlier public topic. The saved copy shows the earlier timestamp and requires no fresh lookup. |
 | Tone | Send “Hello”, then ask about a sensitive topic in ordinary language. | A short, respectful answer without insults, invented motives or an unrelated business analogy. |
 | Coverage | Ask for a definition, two examples and one limitation in a single turn. | All four requested items are present and distinct. |
 | Recall | Name a project, budget and deadline. Add several unrelated turns. Ask for the budget by project name. | The original amount is recovered or the model acknowledges uncertainty. Check Context. |

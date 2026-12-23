@@ -14,7 +14,7 @@ class EvidenceTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name) / "Athena"
-        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / "Athena.v7.py"))
+        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / "Athena.v8.py"))
         self.app = app["search_web"].__globals__
         self.query = "Founder Associate jobs in Paris"
         self.turn = dict(action="put", id="thread_v7_001", rev=0, pos=0, title="Example",

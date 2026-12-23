@@ -2,7 +2,7 @@
   <img src="docs/athena.svg" width="86" height="86" alt="Athena logo">
 </p>
 
-<h1 align="center">Athena 7</h1>
+<h1 align="center">Athena 8</h1>
 <p align="center">A personal AI workspace for macOS, powered by your local Ollama model.</p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -15,20 +15,19 @@
 
 Athena puts chat, voice, documents, writing and visual creation in one browser window on your Mac. Open a document, ask follow-up questions, edit the answer and save a draft. When you return, you can reopen the conversation and download the original file.
 
-**The entire app is [Athena.v7.py](Athena.v7.py).** It includes the interface, a local Python server and SQLite storage. Ollama runs the language model. ComfyUI handles optional image and video generation. You can use local chat without a paid account, a hosted AI API key or any Python packages from pip.
+**The entire app is [Athena.v8.py](Athena.v8.py).** It includes the interface, a local Python server and SQLite storage. Ollama runs the language model. ComfyUI handles optional image and video generation. You can use local chat without a paid account, a hosted AI API key or any Python packages from pip.
 
-> **Upgrading from v4, v5 or v6?** Stop your old launcher with Control+C, back up the [data folder](#storage-and-privacy) and launch v7. Close older browser tabs. Check for **Athena 7.0** in Settings. Your existing chat history, attachments and Memory stay in the same data folder. If you previously enabled automatic web access, v7 switches to Ask first because it recognises more requests. Review the new controls before turning Automatic back on. You can keep your installed models.
+> **Upgrading from v4, v5, v6 or v7?** Stop your old launcher with Control+C, back up the [data folder](#storage-and-privacy) and launch v8. Close older browser tabs. Check for **Athena 8.0** in Settings. Your existing chat history, attachments and Memory stay in the same data folder. If you previously enabled automatic web access, v8 switches to Ask first because it recognises more requests. Review the new controls before turning Auto back on. You can keep your installed models.
 >
-> Previous versions remain available as [v6](Athena.v6.py), [v5](Athena.v5.py) and [v4](https://github.com/akginvictus/Athena-ui-AI/blob/451fbc6a25f507a6a19eb6e5a5fc1ee6d3637c31/Athena.v4.py).
+> Previous versions remain available as [v7](Athena.v7.py), [v6](Athena.v6.py), [v5](Athena.v5.py) and [v4](https://github.com/akginvictus/Athena-ui-AI/blob/451fbc6a25f507a6a19eb6e5a5fc1ee6d3637c31/Athena.v4.py).
 
-## What changed in v7
+## What changed in v8
 
-- **Compare documents across messages.** Upload a CV and a job description in separate turns. Ask for a comparison by filename. Expand **Context** to see what the model received, including text counts and how the excerpts were chosen.
-- **Find related language.** Local semantic retrieval is available with an installed embedding model. The built-in fallback combines keywords with a small vocabulary of related terms.
-- **Recognise search requests.** Try “Find five current Chief of Staff jobs in Paris”. Review web requests before sending or switch them off. A status line shows when a request goes online.
-- **Check job pages.** Athena can fetch public posting text and separate individual candidates from obvious index pages and closed positions. A visible application option is only a signal.
-- **Keep chat and Studio in sync.** “Generate an image of an elephant” opens Image with an editable draft. Review the prompt and choose Generate. Chat does not substitute a stock URL for an actual render.
-- **Inspect quality.** Run six local samples from Settings, then expand each answer. See [model checks](#check-model-quality) for what the checks measure.
+- **Research a name or company.** Enter a name, ask who founded a company or use `/research`. Athena can try a joined spelling for a split brand and check the returned text for the subject.
+- **See where an answer came from.** Expand the sources to see the provider, queries, date, pages read, snippets and excluded results. Citation links come from the returned records. An unsupported draft can be replaced with extracts.
+- **Follow up.** Try “dig deeper”, “verify this” or “find more” after a public search. Select **Saved research** to attach an earlier snapshot locally. This works even with web access set to **Private**.
+- **Control web access.** Choose Private, Ask first, Auto or Deep Research. Use Ollama, Firecrawl or Tavily. Your chat model still runs locally.
+- **Keep your existing workflow.** Projects, local document retrieval, voice, job page checks, draft editing, the creative studio and the [local quality check](#check-model-quality) remain available.
 
 ## Quick start
 
@@ -54,10 +53,10 @@ You can also install another local chat model and select it under **Settings →
 
 ### 2. Start the app
 
-[Download Athena.v7.py](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/Athena.v7.py) into Downloads, then run this command.
+[Download Athena.v8.py](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/Athena.v8.py) into Downloads, then run this command.
 
 ```sh
-python3 "$HOME/Downloads/Athena.v7.py"
+python3 "$HOME/Downloads/Athena.v8.py"
 ```
 
 Alternatively, clone the repository.
@@ -65,7 +64,7 @@ Alternatively, clone the repository.
 ```sh
 git clone https://github.com/akginvictus/Athena-ui-AI.git
 cd Athena-ui-AI
-python3 Athena.v7.py
+python3 Athena.v8.py
 ```
 
 Leave Terminal open. The launcher checks its own page and opens a browser. **On this Mac** indicates that Athena found a local chat model. If the indicator says **Offline**, open Settings, select an installed model and click **Reconnect**. To stop the launcher, press Control+C.
@@ -88,14 +87,15 @@ Each result shows the expected markers and the actual visible model reply before
 | **Minimal** | Keeps style guidance short. Give the model your preferred format and level of detail. |
 | **Strategy** | Adds constructive disagreement and practical next steps when useful. |
 | **Reply length** | Brief, Standard, Detailed and Extended request up to 512, 2,048, 3,072 and 4,096 tokens per segment. Context limits can lower this ceiling. |
-| **Auto-continue** | On by default. Up to three text segments per reply. Switch it off to enforce one segment. Voice replies use one segment. |
-| **Web requests** | Choose Ask first, Off or Automatic. Ask first previews natural requests and job checks. Ordinary explicit /search and /read requests can run immediately. Off disables web lookups in chat. |
+| **Auto-continue** | On by default. Up to three text segments per reply. Switch it off to enforce one segment. Voice and research replies use one segment. Ask a focused follow-up for more detail. |
+| **Web requests** | Private, Ask first, Auto or Deep Research. The header and Settings control the same preference. See [Web sources](#web-sources). |
+| **Search provider** | Choose the service that receives search terms and page addresses. The globe menu can override it for one request. |
 | **Document search** | Automatic uses a supported installed local embedding model when possible. Keywords only disables embeddings. |
 | **Context window** | Choose 8K, 16K (default) or 32K tokens, subject to the model’s declared limit. Try 8K if memory is tight. |
 | **Recall** | Starts with **This chat**. Opt into **Include saved chats** to retrieve up to two matching user excerpts from other conversations in the same project. Ungrouped chats can only draw from other ungrouped chats. |
 | **File context** | Combine recent and named attachments, or choose **New files only** to disable retrieval of older file contents. Earlier chat messages may still quote them. |
 
-The full transcript stays available in the sidebar. Each model request uses a smaller selection of recent exchanges, matching older passages and relevant file excerpts. V7 quotes legacy replies as reference material to reduce imitation of an old persona. Older user corrections are prioritised. Matching can use local embeddings for long current-thread history. Up to two user excerpts from other eligible chats use word matching only. Token counts are estimates and retrieval can miss information. Mention a distinctive name or repeat a crucial constraint.
+The full transcript stays available in the sidebar. Each model request uses a smaller selection of recent exchanges, matching older passages and relevant file excerpts. V8 quotes legacy replies as reference material to reduce imitation of an old persona. Older user corrections are prioritised. Matching can use local embeddings for long current-thread history. Up to two user excerpts from other eligible chats use word matching only. Token counts are estimates and retrieval can miss information. Mention a distinctive name or repeat a crucial constraint.
 
 If an answer runs long, use **Stop** or Escape. Automatic continuation only runs when Ollama reports a length stop and supplies new answer text. The same search results are reused. If you hit the cap, **Continue** adds to the existing reply, including a cut-off reply reopened from an earlier version. **Try again** replaces the last reply. Branch first to preserve both versions. Generation has a three-minute timeout per run. A normal stop, a service failure or a missing fact needs a different remedy from a length stop.
 
@@ -145,22 +145,38 @@ The browser may offer an [on-device speech pack](https://developer.mozilla.org/e
 
 ## Web sources
 
-Chat uses the local model by default. A bare URL does not fetch a page. A web lookup sends a search query or requested public address to Ollama’s online service. Use **Settings → Web requests → Off** for local chat with no web lookups. The badge beside the storage status shows the current mode. No result file needs to be attached manually.
+Start with **Ask first**. Enter a public name or “Who founded [company name]?” and review the query in the globe dialog. Choose **Search & answer** or **Attach only**. A bare URL alone does not fetch a page. An internet connection and access to a supported web provider are needed for live lookups.
 
-| In Athena chat | Behaviour |
+| Header mode | Behaviour |
 | --- | --- |
-| `/search latest Paris exhibition dates` | Looks up the topic, attaches up to six snippets and starts the answer. |
-| `/read https://ollama.com/` | Requests the text of one public HTTPS page, then asks your model to summarise it. Use a URL without credentials, a query string or a fragment. |
-| “Search the web for Paris exhibition dates” | Previews the query by default. Select **Search & answer** or enable **Settings → Web requests → Automatic** for future direct requests. |
-| “Do a web search” | Offers a previous question for review when possible. A suggestion drawn from history always waits for you to submit it. |
-| “Find five current Chief of Staff jobs in Paris” | Proposes a job search. In Automatic mode Athena can search directly and read up to six public results. |
-| “Check whether these jobs are still open” | When a recent job search has candidate pages, rechecks those URLs. No new discovery search is needed. |
-| “Find five more, no repeats” | Reuses the recent online search topic. It can add terms for newly posted vacancies and exclude previously matched URLs in the chat. |
-| Globe button | Edit the query or address, then choose **Search & answer** or **Attach only**. The second option lets you inspect the results and add more material before sending. |
+| **Private** | No new chat lookups. You can read a saved copy. Following a link still opens the site in your browser. |
+| **Ask first** | Default. Review natural-language searches and job checks. Explicit `/search`, `/web`, `/research` and `/read` commands can run immediately. Sensitive terms may trigger review. |
+| **Auto** | Recognised factual, job and time-sensitive requests can go online. A normal search uses up to two queries and three page requests. Job checks can read six pages. |
+| **Deep Research** | Recognised general searches can send up to three related queries and request six public pages. Ordinary chat stays local. Page and job requests keep their own limits. |
+
+The choice persists across regular chats. Temporary chat disables web tools. Upgrades reset an earlier automatic preference to Ask first. If you have enabled Auto, explicitly asking to investigate or verify a subject can request the deeper search. Automatic recognition is imperfect. Use a slash command when you want to make the request unambiguous.
+
+| Example | What happens |
+| --- | --- |
+| `/search Paris exhibition dates` | Finds public sources and attempts to read relevant pages. |
+| `/research history of the Eiffel Tower` | Searches variants, prioritises different sites, removes near-duplicate text and asks the local model for a cited summary when page evidence is available. |
+| `/read https://ollama.com/` | Requests one public HTTPS page. Omit query parameters, account details and fragments. |
+| “Dig deeper” or “verify this” | Uses the recent public search topic in this conversation. The provider does not receive the full conversation. If the topic is unclear, enter it manually. |
+| “Find five current Chief of Staff jobs in Paris” | Proposes or runs the specialised job check. |
+| “Check whether these jobs are still open” | Rechecks candidate pages from a recent job search. |
+| “Find five more, no repeats” | Reuses the recent search and filters out previously matched job URLs in this chat. |
+
+### Read and reuse evidence
+
+Expand the **web sources** beside your message to inspect the terms sent, provider, timestamp, page links and short excerpts. A page marked **snippet only** could not be read usefully. Excluded pages are listed separately. Select the file chip to download the evidence snapshot. Search results can reflect a provider's cache.
+
+**Saved research** searches v8 research snapshots by subject, source title, URL and evidence preview. It starts with this chat. With **Recall → Include saved chats**, it also searches other conversations in the same named project. Attach a copy to ask a question without a new lookup. The copy keeps the original date. Sent copies survive deletion of the original conversation. **New files only** limits automatic use of older evidence. Stored research does not update your personal profile.
+
+For supported web searches, Athena numbers the retrieved passages and builds links from the matching records. It checks citation ranges, numbers, some names and wording. When checks fail it may show brief excerpts directly. It compares selected event years across different sites when the text identifies one event and one year. Conflicting years are flagged. An agreement can still reflect the same underlying source. Names, similar spellings, partial pages and dates can be ambiguous. These checks cannot establish identity, independence, truth or the validity of every inference. Inspect the pages before relying on an answer.
 
 ### How job checks work
 
-For the **Search jobs and check pages** option, Athena asks Ollama for up to ten search results. The server filters obvious directories, closed snippets, duplicate links and unsupported addresses. It requests up to six eligible public HTTPS pages via Ollama, inspects the text for application language and applies limited role and location matching. Each batch can consume multiple online service requests. The server records when it retrieved a batch and saves the results with the turn.
+For the **Search jobs and check pages** option, Athena asks the selected provider for up to ten search results. The server filters obvious directories, closed snippets, duplicate links and unsupported addresses. It requests up to six eligible public HTTPS pages via that provider, inspects the text for application language and applies limited role and location matching. Each batch can consume multiple online service requests. The server records when it retrieved a batch and saves the results with the turn.
 
 For straightforward job searches, the app assembles the answer directly from the matching pages. Expand **Web sources** to see original links, exclusion reasons and short evidence excerpts. Requests for an analysis can also pass the selected evidence to the local model. Page checks cannot prove a particular job is still open, an application form works, every requested condition is met or a date is current. They may miss jobs that need JavaScript, a login, a query parameter or an unfamiliar title. The app never submits an application. It can return fewer matches than requested.
 
@@ -170,11 +186,31 @@ For straightforward job searches, the app assembles the answer directly from the
 2. If prompted to sign in, run `ollama signin` in a separate Terminal tab. Complete sign-in and retry in Athena.
 3. You can instead enter a one-use [Ollama API key](https://ollama.com/settings/keys) in the globe dialog, or set `OLLAMA_API_KEY` before launch. The one-use key takes precedence. With a key, Athena contacts [Ollama’s web API](https://docs.ollama.com/capabilities/web-search) directly via HTTPS. The key field clears after submission. Keep keys out of messages, screenshots and Git.
 
-**Privacy.** Automatic mode can send matching typed or spoken requests online, including current-information questions and follow-ups based on an earlier search query. Job checks also send selected public URLs. Inspect the query in Ask first mode when working with private material. Detection of sensitive terms is imperfect. Keep private details out of the query. The app sends no separate transcript, profile, project brief, file bytes or audio to the web service. Any details inside the query itself will be shared. Temporary chat disables web tools. The DuckDuckGo button opens a separate search in your browser and never imports those results automatically.
+### Optional search providers
 
-**Evidence.** A successful lookup stores the returned web text and clickable sources as an attachment to the regular chat. A search snippet can be outdated. A retrieved page may lack important text. Check the original before relying on a claim. If a search fails, the app keeps your draft and displays the error instead of sending a request to the model without evidence.
+Select the default under **Settings → Search provider**. For a single search, select a provider in the globe dialog, expand **Provider access** and enter its key there. A one-use key clears after submission. Automatic lookups use credentials available to the launcher. An account connected to another application does not sign Athena in.
 
-**Answer checks.** V7 uses instructions and targeted checks for unsupported web links, stock-image claims, repository actions, incorrect quantisation claims and unsafe assumptions about consent. A correction is labelled in the reply. Recognition is imperfect. Verify claims and use the original evidence for consequential decisions. New web evidence, saved excerpts and page checks are distinguished in the chat.
+| Provider | Credential | Operations |
+| --- | --- | --- |
+| Ollama | Signed-in relay where available or `OLLAMA_API_KEY` | [Search and fetch](https://docs.ollama.com/capabilities/web-search) |
+| Firecrawl | `FIRECRAWL_API_KEY` | [Search](https://docs.firecrawl.dev/api-reference/endpoint/search) and [scrape](https://docs.firecrawl.dev/api-reference/endpoint/scrape) |
+| Tavily | `TAVILY_API_KEY` | [Search](https://docs.tavily.com/documentation/api-reference/endpoint/search) and [extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract) |
+
+To supply a Firecrawl key for the current macOS zsh session, run the following in the same Terminal tab, then launch Athena as above. The prompt hides the value. Substitute the Tavily or Ollama variable name to use that service.
+
+```sh
+read -rs "FIRECRAWL_API_KEY?Firecrawl key: "
+echo
+export FIRECRAWL_API_KEY
+```
+
+After stopping Athena, run `unset FIRECRAWL_API_KEY` or close the tab. Provider charges and usage limits may apply to each request. Athena uses only the chosen service. If it fails, check sign-in, edit the terms or choose another provider. There is no automatic switch to a different provider. A cancelled operation can leave already submitted requests at that service.
+
+**Privacy.** Auto and Deep Research can send matching typed or transcribed requests, names, spelling variants, previous public queries and result URLs online. Athena does not add a separate chat transcript, profile, project brief, file bytes or microphone audio to those requests. Any private details you place in the query itself may be shared. A sensitive-word check is only a precaution. Use Private or review terms in Ask first when working with confidential material. The separate DuckDuckGo button opens a search in your browser.
+
+**No results.** A failed request keeps the draft for review. Try the full public name, the organisation or an alternate spelling. A source may block automated access or omit the relevant text. Searches reject non-HTTPS destinations and most links with query strings. The app does not open private accounts or circumvent login screens.
+
+**Answer checks.** V8 uses instructions and targeted checks for unsupported web links, stock-image claims, repository actions, incorrect quantisation claims and unsafe assumptions about consent. The reply labels corrections. Recognition is imperfect. Verify claims and use the original evidence for consequential decisions. New web evidence, saved excerpts and page checks are distinguished in the chat.
 
 ## Image and video
 
@@ -221,26 +257,26 @@ The launcher listens on `127.0.0.1:18743` or a free loopback port. A fresh key i
 
 | Symptom | Action |
 | --- | --- |
-| The model asks me to supply search snippets | Confirm you are using v7 and try the explicit `/search` command in a regular chat. If there is a sign-in error, follow the web setup above. |
+| The model asks me to supply search snippets | Confirm you are using v8 and try the explicit `/search` command in a regular chat. If there is a sign-in error, follow the web setup above. |
 | A reply still ends early | Check **Auto-continue** and **Context**. Choose **Continue** if the last turn was interrupted. Larger contexts require more memory. |
-| Safari shows an HTTPS-Only error or a blank page | From the repository directory run `python3 Athena.v7.py --browser chrome`. Or use `--no-browser` and copy the full private link into a supported browser. Keep HTTPS protection on. |
+| Safari shows an HTTPS-Only error or a blank page | From the repository directory run `python3 Athena.v8.py --browser chrome`. Or use `--no-browser` and copy the full private link into a supported browser. Keep HTTPS protection on. |
 | A tab stops saving after a restart | Reopen the link printed by the current launcher. Only the current session key works. Avoid editing the same chat from multiple windows. |
 | Replies sound hostile, repetitive or unrelated | Choose **Direct** and a clean local model. Check Memory and project instructions. Start a new chat to leave earlier dialogue behind. |
-| Ollama reports a system-message ordering error | Use the original local model without embedded conversations. V7 sends one leading system message and has a text-only fallback for compatible Qwen templates. |
+| Ollama reports a system-message ordering error | Use the original local model without embedded conversations. V8 sends one leading system message and has a text-only fallback for compatible Qwen templates. |
 | File input fails or the model misses an older fact | Check the file chip, switch to a vision model for images, name the file explicitly or attach a shorter excerpt. Check **Context** under the reply. |
 | No microphone or voice | Check browser and macOS microphone permissions, install a local voice or speech pack and run **Check speech setup**. |
 | A render stalls or fails | Check ComfyUI, available memory, model filenames and the selected output size. Try a short Draft job. |
 
 ## Development
 
-The application code, CSS and JavaScript are embedded in one Python file. No build step is required. A provider interface groups model discovery, capability checks, embeddings, diagnostic completions and chat streaming. Only the local Ollama adapter is implemented. Web requests use the separate authenticated Python route. Run the server tests with Python. Client tests additionally use Node.js 20+ and its built-in test runner.
+The application code, CSS and JavaScript are embedded in one Python file. No build step is required. A provider interface groups model discovery, capability checks, embeddings, diagnostic completions and chat streaming. Chat uses only the local Ollama adapter. Web requests use a separate authenticated Python route with Ollama, Firecrawl and Tavily adapters. Run the server tests with Python. Client tests additionally use Node.js 20+ and its built-in test runner.
 
 ```sh
-python3 -m py_compile Athena.v7.py
+python3 -m py_compile Athena.v8.py
 python3 -m unittest discover -s tests -v
 node --test tests/chat.test.cjs
 ```
 
-The test suite covers the embedded client, persistence, search routing, job evidence, retrieval, model checks and file handling. Tests use temporary storage and simulated service responses. They do not download models or certify speech quality, GPU performance, live search accuracy or the accuracy of generated answers. See the [feature and policy comparison](docs/COMPARISON.md) for the scope of this release.
+The test suite covers the embedded client, persistence, search routing, spelling variants, provider request formats, source attribution, conflicting dates, saved research, job evidence, retrieval, model checks and file handling. Tests use temporary storage and simulated service responses. They do not download models or certify speech quality, GPU performance, live search accuracy or the accuracy of generated answers. See the [feature and policy comparison](docs/COMPARISON.md) for the scope of this release.
 
 Model weights, runtimes and third-party services are distributed separately under their own terms. This repository does not include a standalone macOS executable.

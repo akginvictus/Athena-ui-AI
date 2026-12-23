@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v7.py'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v8.py'), 'utf8');
 const script = source.split('<script>')[1].split('</script>')[0];
 const qwen = 'hf.co/mradermacher/Qwen3.5-9B-heretic-v2-GGUF:Q4_K_M';
 const job = item => ({item, message:{}});
@@ -591,4 +591,169 @@ test('message limits, opt-out and contextual web triggers stay distinct',async()
   }
   assert.ok(app.ctx.reviewQuery('search for contract in CV.pdf'));
   assert.ok(app.ctx.reviewQuery('one'.repeat(201)));
+});
+
+// V8 research tests. Fictional people and companies, offline service fixtures.
+function report8(overrides={}){
+  return {
+    id:'web_report_v8',name:'Search.txt',kind:'web',research:'auto',summary:'1 web source',
+    provider:'ollama',when:'2026-01-05 11:00 UTC',query:'Mira Shah Blue Finch',checked:1,
+    sources:[{title:'Bluefinch history',url:'https://example.org/bluefinch',read:true,
+      kind:'page read',evidence:'Bluefinch was founded by Miira Shah in 2019 as a small transport company.'}],
+    queries:['Mira Shah Blue Finch','"bluefinch" "shah"'], ...overrides
+  }
+}
+test('factual names, bare searches and research commands are routed without a special prefix',async()=>{
+  const {ctx,elements}=await boot();
+  for(const s of ['Mira Shah Blue Finch','Find details on Mira Shah Blue Finch','Who is Miira Shah, founder of Bluefinch?', 'search Blue Finch', 'Search for Miira Shah','Tell me about Bluefinch','Who founded Bluefinch?'])
+    assert.equal(ctx.webIntent(s)?.mode,'search',s);
+  assert.equal(ctx.webIntent('search Blue Finch').query,'Blue Finch');
+  assert.equal(ctx.webIntent('/research Bluefinch').mode,'research');
+  assert.equal(ctx.webIntent('Investigate Bluefinch').mode,'research');
+  elements.webPolicy.value='deep';
+  assert.equal(ctx.webIntent('Mira Shah Blue Finch').mode,'research');
+  assert.equal(ctx.webIntent('Find three job openings in Paris').mode,'jobs');
+  assert.equal(ctx.webIntent('/read https://example.org').mode,'page');
+  for(const s of ['Who are you?', 'Who am I?', 'Tell me about this attachment','Use my files only', 'Search my messages','Search my notes','Who is the founder from my PDF?','Do not search for Bluefinch','Local only, find details on Bluefinch','Rewrite this request','How are you?'])
+    assert.equal(ctx.webIntent(s),null,s);
+});
+test('upgrading resets older automation and the header previews network use',async()=>{
+  const a=await boot({prefs:{webV7:'yes',webPolicy:'auto'}});
+  assert.equal(a.elements.webPolicy.value,'ask');
+  a.elements.researchMode.value='deep';
+  a.elements.researchMode.onchange();
+  assert.equal(a.elements.researchConsent.open,true);
+  assert.match(a.elements.consentDescription.textContent,/three query/);
+  assert.equal(a.elements.webPolicy.value,'ask');
+  a.elements.enableResearch.onclick();
+  assert.equal(a.elements.webPolicy.value,'deep');
+  assert.equal(a.ctx.currentSettings().webV8,'yes');
+  a.elements.researchMode.value='off';
+  a.elements.researchMode.onchange();
+  assert.equal(a.elements.webPolicy.value,'off');
+});
+test('private mode and temporary chat do not invent public links when a name is requested',async()=>{
+  const a=await boot({answer:()=>segment('The developer uses https://unknown.example/building')});
+  a.elements.webPolicy.value='off';
+  const r=await turn(a,'Who is Miira Shah, founder of Bluefinch?');
+  assert.doesNotMatch(r.content,/unknown|developer/);
+  assert.match(r.content,/no checked source/);
+  await a.run('saveQueue');
+  a.elements.webPolicy.value='deep';
+  a.elements.temporary.onclick();
+  assert.equal(a.run('chat.temporary'),true);
+  const t=await turn(a,'Mira Shah Blue Finch');
+  assert.match(t.content,/regular chat/);
+  assert.equal(a.calls.some(c=>c.url==='/web'),false);
+});
+test('the selected provider receives only the public query and supplied evidence becomes clickable',async()=>{
+  const a=await boot({lookup:data=>Response.json(report8({provider:data.provider})),
+                       answer:()=>segment('Miira Shah founded Bluefinch in 2019. [1]')});
+  a.elements.provider.value='firecrawl';
+  a.elements.webPolicy.value='auto';
+  const reply=await turn(a,'Mira Shah Blue Finch');
+  const wire=a.calls.find(c=>c.url==='/web');
+  assert.deepEqual(wire.data,{query:'Mira Shah Blue Finch',mode:'search',provider:'firecrawl'});
+  assert.match(latestPrompt(a),/\[1\] page read/);
+  assert.match(reply.content,/Miira Shah founded Bluefinch in 2019\. \[1\]\(https:\/\/example.org\/bluefinch\)/);
+  assert.match(reply.content,/one matching page/);
+  assert.equal(reply.info.review,undefined);
+  const el=new Element();
+  a.ctx.linkedText(el,reply.content);
+  assert.ok(el.children.find(e=>e.href==='https://example.org/bluefinch'&&e.rel==='noopener noreferrer'));
+  assert.ok(a.ctx.savedReports().length===1);
+});
+test('confident fabrications and nonexistent citations are replaced with actual excerpts',async()=>{
+  for(const generated of ['Miira Shah founded Bluefinch in 2002. [1]','Bluefinch was founded in 2019 in Hilltown. [1]', 'The company operates in real estate. [1]', 'Visit www.fake-site.com [1]', 'Try https://fabricated.example/item [1]', 'Miira Shah founded Bluefinch. [7]', 'No attached file excerpts, try a directory.']){
+    const a=await boot({lookup:()=>Response.json(report8()),answer:()=>segment(generated)});
+    const r=await turn(a,'/research Bluefinch');
+    assert.match(r.content,/founded by Miira Shah in 2019/,generated);
+    assert.doesNotMatch(r.content,/2002|Hilltown|real estate|fake-site|fabricated|\[7\]|attached file/);
+    assert.match(r.info.review,/source excerpts/);
+  }
+});
+test('search snippets are identified and are not passed off as complete pages',async()=>{
+  const row=report8().sources[0];
+  const a=await boot({lookup:()=>Response.json(report8({checked:0,sources:[{...row,read:false,kind:'snippet only'}]}))});
+  const reply=await turn(a,'/search Miira Shah Bluefinch');
+  assert.match(reply.content,/snippets only/);
+  assert.ok(!a.calls.some(c=>c.url.endsWith('/api/chat')));
+});
+test('contradictory dates in read pages appear with both links',async()=>{
+  const row=report8().sources[0];
+  const report=report8({checked:2,sources:[row,{...row,url:'https://second.example.org/report',evidence:row.evidence.replace('2019','2018')}],
+    checks:[{event:'founding',sources:[1,2],values:['2019','2018'],status:'conflict'}]});
+  const a=await boot({lookup:()=>Response.json(report),answer:()=>segment('Bluefinch was founded in 2019. [1]')});
+  const reply=await turn(a,'/research Bluefinch');
+  assert.match(reply.content,/2019 \[1\].*2018 \[2\].*unresolved/);
+});
+test('explicit follow-up deepens the public subject, stays in chat and never submits a private message',async()=>{
+  const a=await boot({lookup:()=>Response.json(report8())});
+  a.elements.webPolicy.value='auto';
+  await turn(a,'Mira Shah Blue Finch');
+  await turn(a,'Compare the old name to my private notes.');
+  await turn(a,'Dig deeper');
+  const wire=a.calls.filter(c=>c.url==='/web');
+  assert.deepEqual(wire.map(c=>c.data),[{mode:'search',query:'Mira Shah Blue Finch'},{mode:'research',query:'Mira Shah Blue Finch'}]);
+  assert.equal(a.ctx.webIntent('verify this').mode,'research');
+  a.elements.provider.value='tavily';
+  await turn(a,'find more');
+  assert.equal(a.elements.webSheet.open,true);
+  assert.equal(a.calls.filter(c=>c.url==='/web').length,2);
+});
+test('saved research stays scoped by chat or the selected project, and local copies stay offline',async()=>{
+  const a=await boot({answer:()=>segment('Bluefinch was founded in 2019. [1]')});
+  a.elements.webPolicy.value='off';
+  const reply=await turn(a,'When was it founded?',[report8({localCopy:true})]);
+  assert.equal(reply.info.web,'saved');
+  assert.match(reply.content,/Saved research/);
+  assert.equal(a.calls.some(c=>c.url==='/web'),false);
+  assert.equal(a.ctx.savedReports().length,1);
+  a.run("chat.project='Examples';newChat();chat.project='Other'");
+  a.elements.recall.value='saved';
+  assert.equal(a.ctx.savedReports().length,0);
+  a.run("chat.project='Examples'");
+  a.elements.recall.value='current';
+  assert.equal(a.ctx.savedReports().length,0);
+  a.elements.recall.value='saved';
+  assert.equal(a.ctx.savedReports().length,1);
+  a.elements.savedResearch.onclick();
+  assert.equal(a.elements.savedItems.children[0].localName,'article');
+  a.elements.researchFilter.value='unknown';
+  a.elements.researchFilter.oninput();
+  assert.match(a.elements.savedItems.children[0].textContent,/No matching/);
+});
+test('a broad lookup followed by a greeting and normal writing prompt does not constrain the new answer',async()=>{
+  const a=await boot({lookup:()=>Response.json(report8())});
+  await turn(a,'/research Bluefinch');
+  const r=await turn(a,'Write me a poem about the rain.');
+  assert.equal(r.content,'Example reply');
+  assert.equal(r.info.files,0)
+});
+
+test('general chat and sensitive questions stay local until the user chooses research',async()=>{
+  const a=await boot();
+  a.elements.webPolicy.value='auto';
+  const chatReply=await turn(a,'Tell me about communication');
+  assert.equal(chatReply.content,'Example reply');
+  await turn(a,'Search for health insurance rates');
+  assert.equal(a.elements.webSheet.open,true);
+  assert.match(a.elements.webStatus.textContent,/sensitive/);
+  assert.equal(a.calls.some(c=>c.url==='/web'),false);
+});
+test('switching providers clears the key and keeps one-use secrets out of saved settings',async()=>{
+  const a=await boot();
+  a.ctx.openWeb();
+  a.elements.webKey.value='temporary-only';
+  a.elements.webProvider.value='tavily';
+  a.elements.webProvider.onchange();
+  assert.equal(a.elements.webKey.value,'');
+  assert.match(a.elements.providerHelp.textContent,/TAVILY_API_KEY/);
+  assert.equal(a.ctx.currentSettings().provider,'ollama');
+  assert.doesNotMatch(JSON.stringify(a.ctx.currentSettings()),/temporary-only/);
+});
+test('explicit page summaries link to the address returned by the page reader',async()=>{
+  const a=await boot({lookup:()=>Response.json(report8({research:undefined,page:true,query:'https://example.org/bluefinch'})),answer:()=>segment('The story of Bluefinch. [1]')});
+  const reply=await turn(a,'/read https://example.org/bluefinch');
+  assert.match(reply.content,/\[1\]\(https:\/\/example.org\/bluefinch\)/);
 });
