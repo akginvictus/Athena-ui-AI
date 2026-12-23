@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><title>Athena</title><defs><linearGradient id="auroraInk" gradientUnits="userSpaceOnUse" x1="13" y1="110" x2="109" y2="15"><stop stop-color="#00b6a2"/><stop offset=".23" stop-color="#0bc9d9"/><stop offset=".48" stop-color="#0084fd"/><stop offset=".71" stop-color="#5655e6"/><stop offset=".87" stop-color="#a068ed"/><stop offset="1" stop-color="#e6a3e8"/></linearGradient>
+<linearGradient id="auroraLit" x1="0" x2="1" y1="0" y2=".6"><stop stop-color="#f8ffff" stop-opacity=".85"/><stop offset=".23" stop-color="#dbfff6" stop-opacity=".2"/><stop offset=".6" stop-color="#e2deff" stop-opacity=".45"/><stop offset="1" stop-color="#e8efff" stop-opacity=".05"/></linearGradient>
+<linearGradient id="auroraSilk" x1=".15" y1=".9" x2=".95" y2=".22"><stop stop-color="#18e0bd"/><stop offset=".47" stop-color="#67e9ff"/><stop offset=".78" stop-color="#8982ff"/><stop offset="1" stop-color="#f8daff"/></linearGradient>
+</defs>
+ <path fill="url(#auroraInk)" d="M92 25C113 39 118 63 108 85C94 113 62 122 34 107C11 95 1 69 8 45C15 17 42 3 67 7C78 8 83 11 91 17L87 20C79 16 73 15 68 15C46 14 29 28 25 48C21 67 31 85 48 91C65 98 85 91 95 78C105 64 106 40 92 25Z"/>
+ <path fill="url(#auroraLit)" d="M87 18C58 3 29 17 19 41C8 67 26 99 52 104C23 103 1 70 11 43C21 13 56-3 87 18Z"/>
+ <path fill="url(#auroraSilk)" d="M13 84C26 105 53 114 76 105C99 96 114 72 106 46C122 76 95 115 61 114C39 114 21 102 13 84Z"/>
+ <path d="M21 57C17 85 50 108 79 96C94 89 101 79 104 69C97 103 47 118 24 80C20 73 19 65 21 57Z" fill="#fff" opacity=".36"/>
+ <path d="M66 14C47 17 31 30 25 49C22 59 25 69 28 75C18 62 21 40 33 28Q45 14 66 14Z" fill="#1263d6" opacity=".53"/>
+ <path d="M108 51C107 39 102 28 93 23Q89 20 85 22C83 23 84 26 86 28L93 36Q96 39 100 39L104 55Z" fill="url(#auroraInk)"/>
+ <path d="M105 44Q101 31 93 28L85 24Q86 21 92 24Q102 27 105 44" fill="#efdfff" opacity=".7"/>
+ <path d="M74 11Q82 12 89 17L95 20Q95 22 91 22L83 18Z" fill="url(#auroraInk)"/>
+ <path d="M88 25Q96 27 99 34Q94 29 88 27Z" fill="#312e69"/>
+ <path d="M95 26Q98 25 99 29Q96 29 95 26" fill="#21294b"/><circle cx="97" cy="26.8" r=".7" fill="#fff"/>
+ <path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8" d="M17 37Q21 39 26 38M15 42Q19 45 24 44M14 48Q18 51 23 50M13 54Q17 57 22 55M13 60Q18 64 22 61M14 67Q18 70 23 67M16 73Q20 76 25 73M19 79Q24 82 28 78M23 85Q28 87 32 83M28 90Q33 92 36 87M34 95Q39 96 41 91M41 99Q46 99 47 94M49 102Q53 101 53 96M57 103Q61 102 60 97"/>
+</svg>
