@@ -9,4 +9,4 @@ fi
 if [ "$(uname -s)" = Darwin ] && [ -d /Applications/Ollama.app ]; then
     /usr/bin/open -g -a Ollama || printf '%s\n' 'Open Ollama, then choose Reconnect.'
 fi
-exec python3 "./Athena.v8.1.py" "$@"
+exec python3 "./Athena.v8.2.py" "$@"

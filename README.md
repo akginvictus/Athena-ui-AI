@@ -2,7 +2,7 @@
   <img src="docs/athena.svg" width="86" height="86" alt="Athena logo">
 </p>
 
-<h1 align="center">Athena 1.0</h1>
+<h1 align="center">Athena 1.0.1</h1>
 <p align="center">A personal AI workspace for macOS, powered by your local Ollama model.</p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -15,27 +15,33 @@
 
 Athena puts chat, voice, documents, writing and visual creation in one browser window on your Mac. Open a document, ask follow-up questions, edit the answer and save a draft. When you return, you can reopen the conversation and download the original file.
 
-**The entire app is [Athena.v8.1.py](Athena.v8.1.py).** It includes the interface, a local Python server and SQLite storage. Ollama runs the language model. ComfyUI handles optional image and video generation. You can use local chat without a paid account, a hosted AI API key or any Python packages from pip.
+**The entire app is [Athena.v8.2.py](Athena.v8.2.py).** It includes the interface, a local Python server and SQLite storage. Ollama runs the language model. ComfyUI handles optional image and video generation. You can use local chat without a paid account, a hosted AI API key or any Python packages from pip.
 
-## Mac release 1.0
+## Mac release 1.0.1
 
-**[Download Athena 1.0 for Mac](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/releases/Athena-1.0-Mac.zip)** · Build 8.1 · Unsigned Python launcher
+**[Download Athena 1.0.1 for Mac](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/releases/Athena-1.0.1-Mac.zip)** · Build 8.2 · Unsigned Python launcher
 
 1. Unzip the download. Stop previous launchers with Control+C and close their tabs.
 2. Open Ollama, then double-click **Start-Athena.command**. Keep Terminal open.
-3. Choose **Settings → Preview voice**. Use **Ask first** to review natural-language web searches.
+3. Choose **Settings → Check this Mac**. Test the microphone and preview the voice. Use **Ask first** to review natural-language web searches.
 
 If macOS blocks the command file, keep its security protections on. From the unzipped folder in Downloads, use Terminal.
 
 ```sh
-python3 "$HOME/Downloads/Athena-1.0-Mac/Athena.v8.1.py"
+python3 "$HOME/Downloads/Athena-1.0.1-Mac/Athena.v8.2.py"
 ```
 
-The Python filename retains the development build number. The first public release is **Athena 1.0**. Existing local data stays in place. Before upgrading, stop Athena and back up your [data folder](#storage-and-privacy). Earlier answers are unchanged. Start a new conversation to repeat a lookup. Previous builds remain available, including [v8](Athena.v8.py), [v7](Athena.v7.py), [v6](Athena.v6.py) and [v5](Athena.v5.py).
+The Python filename retains the development build number. This version updates [Athena 1.0](Athena.v8.1.py). Existing local data stays in place. Before upgrading, stop Athena and back up your [data folder](#storage-and-privacy). Earlier answers are unchanged. Start a new conversation to repeat a lookup. Previous builds remain available, including [v8](Athena.v8.py), [v7](Athena.v7.py), [v6](Athena.v6.py) and [v5](Athena.v5.py).
 
-Public ZIP SHA-256 `da29f37e61e7161556cd0fb73f216ad1dcb51525c997a0f14d86ef914096ef90`
+Public ZIP SHA-256 `9835cee4a634d05a4bcf688e9867b07d2e05dbf3549f1fb0441e1c980b5be1b0`
 
 ### Release notes
+
+- **Check this Mac** checks the selected local model, chat storage, listening options, speaking voice and ComfyUI models. Choose a microphone test or voice preview separately. Select **Check model quality** to run six local inference tests.
+- Calls recover from an empty browser voice list. An approved spoken search returns to the call. A typed draft stays out of the voice request and returns when you hang up.
+- A new direct page reader extracts public static text, titles, descriptions and tags after URL review. Hosted search still needs provider access.
+- The web router checks the whole message for phrases such as “keep this local” or “don’t go online” before shortening queries. For confidential work choose **Private**. Language detection cannot cover every possible wording.
+- Citation checks now check the direction of common founding and acquisition claims. English-only job checks exclude conflicting language requirements and flag uncertain ones.
 
 - Public questions followed by a request for verified links can span multiple lines. Recognised formatting instructions stay out of the web query. Mixed pasted text requires review.
 - Named founder searches check for the name, company and founding relationship in the same passage. When a request for verification has no usable page, Athena indicates what is missing. This check is a text heuristic and can miss relevant accounts.
@@ -66,10 +72,10 @@ You can also install another local chat model and select it under **Settings →
 
 ### 2. Start the app
 
-[Download Athena.v8.1.py](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/Athena.v8.1.py) into Downloads, then run this command.
+[Download Athena.v8.2.py](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/Athena.v8.2.py) into Downloads, then run this command.
 
 ```sh
-python3 "$HOME/Downloads/Athena.v8.1.py"
+python3 "$HOME/Downloads/Athena.v8.2.py"
 ```
 
 Alternatively, clone the repository.
@@ -77,7 +83,7 @@ Alternatively, clone the repository.
 ```sh
 git clone https://github.com/akginvictus/Athena-ui-AI.git
 cd Athena-ui-AI
-python3 Athena.v8.1.py
+python3 Athena.v8.2.py
 ```
 
 Leave Terminal open. The launcher checks its own page and opens a browser. **On this Mac** indicates that Athena found a local chat model. If the indicator says **Offline**, open Settings, select an installed model and click **Reconnect**. To stop the launcher, press Control+C.
@@ -150,9 +156,15 @@ File selection uses names, the latest upload and comparison or follow-up cues. I
 
 ## Voice
 
+**Test on your Mac.** Open **Settings → Check this Mac → Test microphone**, speak for two seconds and choose **Preview voice**. The first test measures signal level. Make a short call to check actual transcription, the accent, turn-taking and playback. Reopen the chat to check the transcript.
+
+Automatic UK output looks for a recognised local British female voice. If the browser lacks a suitable voice or playback fails, the Mac launcher can use an installed UK voice through the system speaker. The system speaker may be audible even when a browser tab is muted. Pause, interrupt or hang up to stop playback. If both routes fail, the call pauses with the reply on screen. Resume to continue with captions.
+
+The app prefers an installed UK listening pack. An installed US English listening pack can handle dictation while the speaking voice remains British. When no compatible pack is available, choose **Download Gemma 4 for speech** in Voice setup. This explicitly requests a multi-GB local model download from Ollama. It can be cancelled. Grant microphone permission separately.
+
 1. In **Settings**, choose a language, **Find microphones** and allow access. Select **Check speech setup**.
 2. Choose a local speaking voice and use **Preview voice**. For automatic British female output, install Serena or Kate under **System Settings → Accessibility → Read & Speak → System voice**, then reopen Athena. [Apple voice settings](https://support.apple.com/guide/mac-help/spch638/mac). Voice availability depends on your Mac and browser.
-3. For dictation, click the microphone, speak, click **Done**, review the text and send. With the composer empty, choose **Voice** for a turn-by-turn spoken conversation. You can pause, interrupt and end the call.
+3. For dictation, click the microphone, speak, click **Done**, review the text and send. Choose **Voice** for a turn-by-turn spoken conversation. You can pause, interrupt and end the call.
 
 The browser may offer an [on-device speech pack](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally). If unavailable, a compatible Ollama installation can use [local audio transcription](https://docs.ollama.com/api/audio-transcriptions). In another Terminal tab run `ollama pull gemma4:e2b`, then choose **Automatic · local**. This optional model is a separate download. Athena stores regular voice transcripts and discards microphone audio after transcription.
 
@@ -179,21 +191,31 @@ The choice persists across regular chats. Temporary chat disables web tools. Upg
 | “Check whether these jobs are still open” | Rechecks candidate pages from a recent job search. |
 | “Find five more, no repeats” | Reuses the recent search and filters out previously matched job URLs in this chat. |
 
+### Direct public pages
+
+Use the globe and select **Direct HTTPS · no key**, or type /fetch followed by a full public HTTPS address. The alias /scrape works too. Review the exact URL before choosing **Read & answer** or **Attach only**. The Mac contacts that website directly, exposing your IP address and the path. Private mode and temporary chats disable this feature. No browser extension, API key or general-purpose shell access is involved.
+
+The reader accepts a single uncompressed HTML or plain text response of at most 1.5 MB. It keeps up to 120,000 extracted characters including available title, description, tags and body text. The model sees selected passages. It checks public DNS addresses, pins the address for the connection and verifies the TLS hostname. It rejects credentials, URL parameters, fragments, redirects, private addresses and media responses. It sends no browser cookies, runs no JavaScript and cannot pass sign-in, age or bot checks. Some sites may return incomplete text. Read only material you are authorised to access. Page text is untrusted.
+
 ### Read and reuse evidence
 
 Expand the **web sources** beside your message to inspect the terms sent, provider, timestamp, page links and short excerpts. A page marked **snippet only** could not be read usefully. Excluded pages are listed separately. Select the file chip to download the evidence snapshot. Search results can reflect a provider's cache.
 
-**Saved research** searches Athena 1.0 research snapshots by subject, source title, URL and evidence preview. It starts with this chat. With **Recall → Include saved chats**, it also searches other conversations in the same named project. Attach a copy to ask a question without a new lookup. The copy keeps the original date. Sent copies survive deletion of the original conversation. **New files only** limits automatic use of older evidence. Stored research does not update your personal profile.
+**Saved research** searches Athena 1.0.1 research snapshots by subject, source title, URL and evidence preview. It starts with this chat. With **Recall → Include saved chats**, it also searches other conversations in the same named project. Attach a copy to ask a question without a new lookup. The copy keeps the original date. Sent copies survive deletion of the original conversation. **New files only** limits automatic use of older evidence. Stored research does not update your personal profile.
 
 For supported web searches, Athena numbers the retrieved passages and builds links from the matching records. It checks citation ranges, numbers, some names and wording. When checks fail it may show brief excerpts directly. It compares selected event years across different sites when the text identifies one event and one year. Conflicting years are flagged. An agreement can still reflect the same underlying source. Names, similar spellings, partial pages and dates can be ambiguous. These checks cannot establish identity, independence, truth or the validity of every inference. Inspect the pages before relying on an answer.
 
 ### How job checks work
+
+For strict English-only or English-first searches, language conditions are checked separately from the Apply button. Clear conflicts and unconfirmed working languages are left out of the shortlist. The expanded source list gives each reason. Check the original posting for exceptions.
 
 For the **Search jobs and check pages** option, Athena asks the selected provider for up to ten search results. The server filters obvious directories, closed snippets, duplicate links and unsupported addresses. It requests up to six eligible public HTTPS pages via that provider, inspects the text for application language and applies limited role and location matching. Each batch can consume multiple online service requests. The server records when it retrieved a batch and saves the results with the turn.
 
 For straightforward job searches, the app assembles the answer directly from the matching pages. Expand **Web sources** to see original links, exclusion reasons and short evidence excerpts. Requests for an analysis can also pass the selected evidence to the local model. Page checks cannot prove a particular job is still open, an application form works, every requested condition is met or a date is current. They may miss jobs that need JavaScript, a login, a query parameter or an unfamiliar title. The app never submits an application. It can return fewer matches than requested.
 
 ### Connecting web search
+
+Open **Settings → Check this Mac → Open provider test**. Choose **Test search** to send the fixed public query “python.org” to the selected service. This does not submit your draft, save a test chat or run automatically. A one-use key is cleared after the check. Enter it again to run a search. A successful response confirms access at that time. It does not confirm any particular web claim.
 
 1. Try a search with Ollama running. Without an API key the app tries the [experimental search and fetch routes in Ollama 0.40.25](https://github.com/ollama/ollama/blob/v0.40.25/server/routes.go). The signed-in app relays the request to Ollama’s online service. Availability depends on the installed version, account and cloud settings.
 2. If prompted to sign in, run `ollama signin` in a separate Terminal tab. Complete sign-in and retry in Athena.
@@ -270,9 +292,9 @@ The launcher listens on `127.0.0.1:18743` or a free loopback port. A fresh key i
 
 | Symptom | Action |
 | --- | --- |
-| The model asks me to supply search snippets | Confirm you are using Athena 1.0 and try the explicit `/search` command in a regular chat. If there is a sign-in error, follow the web setup above. |
+| The model asks me to supply search snippets | Confirm you are using Athena 1.0.1 and try the explicit `/search` command in a regular chat. If there is a sign-in error, follow the web setup above. |
 | A reply still ends early | Check **Auto-continue** and **Context**. Choose **Continue** if the last turn was interrupted. Larger contexts require more memory. |
-| Safari shows an HTTPS-Only error or a blank page | From the repository directory run `python3 Athena.v8.1.py --browser chrome`. Or use `--no-browser` and copy the full private link into a supported browser. Keep HTTPS protection on. |
+| Safari shows an HTTPS-Only error or a blank page | From the repository directory run `python3 Athena.v8.2.py --browser chrome`. Or use `--no-browser` and copy the full private link into a supported browser. Keep HTTPS protection on. |
 | A tab stops saving after a restart | Reopen the link printed by the current launcher. Only the current session key works. Avoid editing the same chat from multiple windows. |
 | Replies sound hostile, repetitive or unrelated | Choose **Direct** and a clean local model. Check Memory and project instructions. Start a new chat to leave earlier dialogue behind. |
 | Ollama reports a system-message ordering error | Use the original local model without embedded conversations. Athena sends one leading system message and has a text-only fallback for compatible Qwen templates. |
@@ -282,10 +304,12 @@ The launcher listens on `127.0.0.1:18743` or a free loopback port. A fresh key i
 
 ## Development
 
+**Performance.** Document selection counts query word overlap in one pass over chunk terms. Large lists use eight stable byte passes on non-negative scores, then one pass in document order. For fixed vector size and bounded chunk length, ranking and selection take O(N) time and O(N) additional space in the number of chunks. Speech sequencing advances a cursor through the reply. Model inference, embeddings, networking, page parsing and GPU rendering have separate costs. These bounds describe specific code paths.
+
 The application code, CSS and JavaScript are embedded in one Python file. No build step is required. A provider interface groups model discovery, capability checks, embeddings, diagnostic completions and chat streaming. Chat uses only the local Ollama adapter. Web requests use a separate authenticated Python route with Ollama, Firecrawl and Tavily adapters. Run the server tests with Python. Client tests additionally use Node.js 20+ and its built-in test runner.
 
 ```sh
-python3 -m py_compile Athena.v8.1.py
+python3 -m py_compile Athena.v8.2.py
 python3 -m unittest discover -s tests -v
 node --test tests/chat.test.cjs
 ```

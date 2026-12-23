@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v8.1.py'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v8.2.py'), 'utf8');
 const script = source.split('<script>')[1].split('</script>')[0];
 const qwen = 'hf.co/mradermacher/Qwen3.5-9B-heretic-v2-GGUF:Q4_K_M';
 const job = item => ({item, message:{}});
@@ -12,7 +12,7 @@ const pair = (q,a) => [{role:'user',content:q},{role:'assistant',content:a,info:
 
 class Element {
   constructor(tag='div', value='') {
-    this.localName=tag; this.value=value; this.style={}; this.dataset={};
+    this.localName=tag; this.value=value; this.style={setProperty(){},removeProperty(){}}; this.dataset={};
     this.children=[]; this.options=[]; this.classList={add(){},remove(){},toggle(){}};
   }
   append(...els){this.children.push(...els)}
@@ -37,6 +37,9 @@ async function boot(config={}) {
   const fetch=async (url,options)=>{
     const data=options.body ? JSON.parse(options.body) : {};
     calls.push({url,data});
+    if(url==='/speech'&&config.speech)return config.speech(data,options);
+    if(url==='/studio'&&config.studio)return config.studio(data,options);
+    if(url.endsWith('/pull')&&config.pull)return config.pull(data,options);
     if(url==='/web'){
       if(config.lookup)return config.lookup(data,options);
       return Response.json({name:'Search.txt',id:'file_web_0001',kind:'web',frames:0,
@@ -44,6 +47,7 @@ async function boot(config={}) {
     }
     if(url.endsWith('/embed')&&config.embed)return config.embed(data,options);
     if(url.endsWith('/tags'))return Response.json({models:[
+      ...(config.models||[]),
       ...(config.embed?[{name:'all-minilm:latest',size:48}]:[]),
       {name:'athena:latest',size:5},{name:qwen,size:10},{name:'remote:cloud',size:1},
       {name:'custom:latest',size:2}
@@ -62,8 +66,8 @@ async function boot(config={}) {
     throw Error('Unexpected request '+url);
   };
   const ctx=vm.createContext({
-    fetch,document,window:new Element(),Option:Element,location:{hash:'#'+'a'.repeat(43)},
-    navigator:{},matchMedia:()=>({matches:false}),crypto:require('node:crypto').webcrypto,
+    fetch,document,window:Object.assign(new Element(),config.window),Option:Element,location:{hash:'#'+'a'.repeat(43)},
+    navigator:config.navigator||{},matchMedia:()=>({matches:false}),crypto:require('node:crypto').webcrypto,
     Response,AbortController,TextDecoder,Uint8Array,URL,Blob,File,console,
     setTimeout,clearTimeout,setInterval,clearInterval
   });
@@ -835,4 +839,183 @@ test('automatic British speech selects a local female voice and never silently s
  assert.equal(a.ctx.pickVoice().name,'Kate');
  assert.match(a.ctx.voiceSamples(),/How may I help/);
  assert.match(a.ctx.styleGuide('direct','Hi'),/courteous/)
+});
+
+// Build 8.2 · transport, speech lifecycle and retrieval regressions.
+test('local-only instructions prevent requests in every mode, even with commands',async()=>{
+ for(const policy of ['off','ask','auto','deep']){
+  const a=await boot();a.elements.webPolicy.value=policy;
+  for(const prompt of ["Find details on Bluefinch but don't go online",
+    'Who is Miira Shah, founder of Bluefinch? Keep this local.',
+    'Find Bluefinch. Do not send anything to the internet.',
+    '/search test, stay offline','/research Orchid. Keep it on my Mac.',
+    'Find a job. Don’t go on the web.','/fetch https://example.org\nNever go online.']){
+    assert.equal(a.ctx.webIntent(prompt),null,prompt);
+    await turn(a,prompt)
+  }
+  assert.equal(a.calls.filter(c=>c.url==='/web').length,0);
+  assert.equal(a.ctx.lastSearchTopic(),'')
+ }
+});
+test('a source containing the right words cannot reverse two parties',async()=>{
+ const {ctx}=await boot();
+ const claim=(sentence,original)=>ctx.supportedLine(sentence+' [1]',[{read:true,excerpt:original}],true);
+ assert.equal(claim('Miira Shah is the founder of Bluefinch.','Miira Shah interviewed Jo Reed, founder of Bluefinch.'),false);
+ assert.equal(claim('Redbeam acquired Bluefinch in 2024.','Bluefinch acquired Redbeam in 2024.'),false);
+ assert.equal(claim('Bluefinch acquired Redbeam in 2024.','Redbeam was acquired by Bluefinch in 2024.'),true);
+ assert.equal(claim('Bluefinch acquired Redbeam in 2024.','The report that Bluefinch acquired Redbeam in 2024 was false.'),false)
+});
+test('direct reading always reviews the address, excludes provider credentials and links the page',async()=>{
+ const address='https://example.org/history';
+ const a=await boot({lookup:d=>Response.json(report8({research:undefined,page:true,provider:'direct',query:address,sources:[
+  {url:address,title:'Public history',read:true,evidence:'Bluefinch was founded by Miira Shah in 2019.'}]})),
+  answer:()=>segment('Miira Shah founded Bluefinch in 2019. [1]')});
+ a.elements.webPolicy.value='deep';a.elements.provider.value='firecrawl';
+ await turn(a,'/fetch '+address);
+ assert.ok(a.elements.webSheet.open);
+ assert.equal(a.elements.webMode.value,'direct');
+ assert.equal(a.elements.webAccount.hidden,true);
+ assert.equal(a.calls.filter(c=>c.url==='/web').length,0);
+ a.elements.webKey.value='never-forward';const result=await a.ctx.searchOnce(true);
+ assert.deepEqual(a.calls.find(c=>c.url==='/web').data,{mode:'direct',confirmed:true,query:address});
+ assert.equal(a.elements.webPolicy.value,'deep');
+ assert.match(result.content,/example.org\/history/);
+ assert.equal(a.ctx.webIntent('Scrape '+address).mode,'direct')
+});
+test('provider test sends the fixed test only and clears a one-use key',async()=>{
+ const a=await boot({lookup:d=>Response.json({message:'Results received'})});
+ a.ctx.openWeb();
+ a.elements.webQuery.value='unsent draft';a.elements.webKey.value='one-use';a.elements.webProvider.value='tavily';
+ await a.ctx.testSearchAccess();
+ assert.deepEqual(a.calls.find(c=>c.url==='/web').data,{mode:'probe',provider:'tavily',key:'one-use'});
+ assert.equal(a.elements.webKey.value,'');assert.equal(a.elements.webQuery.value,'unsent draft');
+ assert.equal(a.run('chat.messages.length'),0);
+ assert.equal(a.elements.webStatus.textContent,'Results received')
+});
+test('large document ranking preserves exact score order and equal-score ties',async()=>{
+ const {ctx}=await boot();
+ const data=Array.from({length:2200},(_,index)=>({index,block:'Test '+index+' '+(index%3?'invoice':'project')+(index===2101?' taxes renewal amount':'')}));
+ const vect=[[1,0],...data.map((_,n)=>[(n%11)/11,1])];
+ const result=ctx.rankChunks(data,'renewal amount invoice project',vect);
+ const sorted=Array.from(result).sort((a,b)=>b.score-a.score||a.index-b.index);
+ assert.deepEqual(Array.from(result,x=>x.index),sorted.map(x=>x.index));
+ assert.match(ctx.selectText(data,'taxes renewal amount',300),/2101/)
+});
+function voiceFixture(voices=[],extra={}){
+ let rec,spoken=[],online=false,aborted=false;
+ class Recognition{
+  static async available({langs,processLocally}){
+   if(!processLocally)online=true;
+   return langs[0]==='en-US'?'available':'downloadable'
+  }
+  static async install(){throw Error('already installed')}
+  start(){rec=this;if(!this.processLocally)online=true;this.onstart()}
+  stop(){this.onend?.()}
+  abort(){aborted=true}
+ }
+ Recognition.prototype.processLocally=false;
+ const synth={resume(){},cancel(){},getVoices:()=>voices,speak:u=>{spoken.push(u);u.onstart()}};
+ let micStops=0;
+ const navigator={mediaDevices:{async getUserMedia(){return {getTracks:()=>[{stop(){micStops++}}]}}}};
+ const options={window:{SpeechRecognition:Recognition,speechSynthesis:synth,SpeechSynthesisUtterance:class{constructor(t){this.text=t}}},navigator,
+  speech:async()=>Response.json({voice:'Serena'}),answer:()=>segment('Good morning. How may I help?'),...extra};
+ return {options,spoken,rec:()=>rec,online:()=>online,aborted:()=>aborted,micStops:()=>micStops,
+  async say(text){const result=[{transcript:text}];result.isFinal=true;rec.onresult({results:[result]});rec.onend();await tick();await tick()}}
+}
+const tick=()=>new Promise(r=>setImmediate(r));
+const kate={voiceURI:'local',lang:'en-GB',localService:true,name:'Kate'};
+test('real client call, second turn, interrupt, pause, resume, hang up and persist',async t=>{
+ const v=voiceFixture([kate]);const a=await boot(v.options);t.after(()=>a.ctx.endVoice());
+ a.elements.voiceBtn.onclick();await tick();
+ assert.equal(a.run('phase'),'listening');assert.equal(v.rec().lang,'en-US');
+ assert.equal(a.elements.lang.value,'en-GB');assert.equal(v.online(),false);
+ await v.say('Good morning');
+ assert.equal(a.run('phase'),'talking');
+ assert.equal(v.spoken[0].voice.name,'Kate');
+ v.spoken[0].onend();
+ await new Promise(r=>setTimeout(r,420));
+ assert.equal(a.run('phase'),'listening');
+ await v.say('Tell me a story');
+ assert.equal(v.spoken.length,2);
+ a.elements.turnCall.onclick();await tick();assert.equal(a.run('phase'),'listening');
+ a.elements.pauseCall.onclick();assert.equal(a.run('phase'),'paused');assert.ok(v.aborted());
+ a.elements.pauseCall.onclick();await tick();assert.equal(a.run('phase'),'listening');
+ a.elements.endCall.onclick();await a.run('saveQueue');
+ assert.equal(a.run('mode'),'');assert.equal(a.elements.call.open,false);
+ assert.equal(a.run('chat.messages.length'),4);
+ assert.equal(a.calls.filter(c=>c.data.action==='put').at(-1).data.mode,'voice')
+});
+test('an empty browser voice list uses Mac speech and aborts speech on hang up',async t=>{
+ let cancelled=false;
+ const v=voiceFixture([],{speech:(data,options)=>{
+  if(data.action==='check')return Response.json({voice:'Serena'});
+  return new Promise((ok,no)=>options.signal.addEventListener('abort',()=>{cancelled=true;no(Error('cancelled'))}))
+ }});
+ const a=await boot(v.options);t.after(()=>a.ctx.endVoice());
+ a.elements.voiceBtn.onclick();await tick();assert.ok(a.elements.call.open);
+ await v.say('Hello');
+ const cmd=a.calls.find(c=>c.url==='/speech'&&c.data.action==='speak');
+ assert.match(cmd.data.text,/Good morning/);
+ a.ctx.endVoice();await tick();assert.ok(cancelled);assert.equal(a.run('mode'),'')
+});
+test('a browser output failure falls back to native playback once',async t=>{
+ const v=voiceFixture([kate]),a=await boot(v.options);t.after(()=>a.ctx.endVoice());
+ a.ctx.startVoice('call');await tick();await v.say('Hello');
+ v.spoken[0].onerror();await tick();assert.equal(a.calls.filter(c=>c.url==='/speech'&&c.data.action==='speak').length,1)
+});
+test('an approved spoken search returns to the same call without resubmitting',async t=>{
+ const v=voiceFixture([kate],{lookup:()=>Response.json(report8()),answer:()=>segment('Miira Shah founded Bluefinch in 2019. [1]')});
+ const a=await boot(v.options);t.after(()=>a.ctx.endVoice());
+ a.ctx.startVoice('call');await tick();await v.say('Who founded Bluefinch?');
+ assert.equal(a.run('mode'),'call');assert.equal(a.run('phase'),'paused');
+ assert.equal(a.elements.webSheet.open,true);
+ assert.equal(a.calls.filter(c=>c.url==='/web').length,0);
+ await a.ctx.searchOnce(true);await tick();assert.equal(a.run('phase'),'talking');
+ assert.equal(a.calls.filter(c=>c.url==='/web').length,1);assert.equal(v.spoken.length,1);
+ assert.doesNotMatch(v.spoken[0].text,/https:/)
+});
+test('device checks do not contact the web, record or trigger generation',async()=>{
+ const v=voiceFixture([kate],{studio:()=>Response.json({port:8188,installed:{image:true,video:false},missing:{video:['encoder']},checkpoints:[]})});
+ const a=await boot(v.options);await a.ctx.checkThisMac();
+ assert.match(a.elements.macVoiceState.textContent,/Kate/);
+ assert.match(a.elements.macStudio.textContent,/encoder/);
+ assert.equal(a.calls.filter(c=>c.url==='/web'||c.data.action==='start'||c.url.endsWith('/pull')).length,0);
+ assert.equal(v.micStops(),0);a.ctx.endMacTest()
+});
+test('no supported voice keeps captions and user control',async t=>{
+ const v=voiceFixture([],{speech:()=>Response.json({error:'Install Serena'},{status:422})}),a=await boot(v.options);
+ t.after(()=>a.ctx.endVoice());a.ctx.startVoice('call');await tick();await v.say('Hello');
+ assert.equal(a.run('phase'),'paused');assert.match(a.elements.captions.textContent,/Good morning/);assert.match(a.elements.voiceRoute.textContent,/Serena/);
+ assert.equal(v.spoken.length,0)
+});
+
+test('a typed draft stays out of the voice request and reappears after hang-up',async t=>{
+ const v=voiceFixture([kate]);const a=await boot(v.options);t.after(()=>a.ctx.endVoice());
+ a.elements.input.value='My private unsent draft';
+ a.ctx.updateControls();assert.equal(a.elements.voiceBtn.hidden,false);
+ a.ctx.startVoice('call');await tick();await v.say('Hello');
+ const request=a.calls.find(c=>c.url.endsWith('/api/chat')).data;
+ assert.doesNotMatch(JSON.stringify(request),/unsent draft/);
+ a.ctx.endVoice();assert.equal(a.elements.input.value,'My private unsent draft');
+ assert.equal(a.run('chat.draft'),a.elements.input.value)
+});
+test('speech download is explicit, fixed to a local model and checked after completion',async()=>{
+ const models=[];
+ const a=await boot({navigator:{mediaDevices:{getUserMedia:async()=>({})}},models,pull:body=>{
+  assert.deepEqual(body,{model:'gemma4:e2b',stream:true});
+  models.push({name:'gemma4:e2b',size:10});
+  return new Response(JSON.stringify({status:'success'})+'\n')
+ }});
+ await a.ctx.startVoice('call');await tick();await tick();
+ assert.equal(a.elements.setup.open,true);assert.equal(a.elements.speechDownload.hidden,false);
+ assert.equal(a.calls.some(c=>c.url?.endsWith('/pull')),false);
+ await a.ctx.pullSpeechModel();
+ assert.equal(a.elements.engine.value,'ollama');assert.match(a.elements.setupText.textContent,/ready/);
+ assert.equal(a.calls.filter(c=>c.url?.endsWith('/pull')).length,1)
+});
+test('microphone permission denial stops the session without cloud retry',async t=>{
+ const v=voiceFixture([kate]);const a=await boot(v.options);t.after(()=>a.ctx.endVoice());
+ a.ctx.startVoice('call');await tick();v.rec().onerror({error:'not-allowed'});await tick();
+ assert.equal(a.run('mode'),'');assert.match(a.elements.setupText.textContent,/Allow microphone/);
+ assert.equal(a.calls.some(c=>c.url==='/web'||c.url.endsWith('/pull')),false)
 });

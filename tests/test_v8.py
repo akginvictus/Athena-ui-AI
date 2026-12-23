@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 class Research(unittest.TestCase):
     def setUp(self):
-        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Athena.v8.1.py'))
+        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Athena.v8.2.py'))
         self.app = app['search_web'].__globals__
         self.addCleanup(self.app['RESEARCH_POOL'].shutdown, wait=True)
         self.sandbox = tempfile.TemporaryDirectory()
