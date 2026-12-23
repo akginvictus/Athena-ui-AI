@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v8.py'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v8.1.py'), 'utf8');
 const script = source.split('<script>')[1].split('</script>')[0];
 const qwen = 'hf.co/mradermacher/Qwen3.5-9B-heretic-v2-GGUF:Q4_K_M';
 const job = item => ({item, message:{}});
@@ -756,4 +756,83 @@ test('explicit page summaries link to the address returned by the page reader',a
   const a=await boot({lookup:()=>Response.json(report8({research:undefined,page:true,query:'https://example.org/bluefinch'})),answer:()=>segment('The story of Bluefinch. [1]')});
   const reply=await turn(a,'/read https://example.org/bluefinch');
   assert.match(reply.content,/\[1\]\(https:\/\/example.org\/bluefinch\)/);
+});
+
+const subject81='Who is Miira Shah, founder of Bluefinch';
+const details81='Give me complete details with verified website links.';
+test('multi-line and single-line founder prompts send only their subject and display sourced evidence',async()=>{
+ for(const gap of ['\n','\r\n',' ','\n\n']){
+  const a=await boot({lookup:()=>Response.json(report8()),answer:()=>segment('It offers coatings. **Verified Website Link:** https://madeup.example')});
+  a.elements.webPolicy.value='deep';
+  const reply=await turn(a,subject81+'?'+gap+details81);
+  assert.deepEqual(a.calls.filter(c=>c.url==='/web').map(c=>c.data),[{mode:'research',query:subject81}]);
+  assert.match(reply.content,/Miira Shah in 2019/);
+  assert.match(reply.content,/example.org\/bluefinch/);
+  assert.doesNotMatch(reply.content,/coatings|madeup/);
+  assert.ok(latestPrompt(a).includes(details81))
+ }
+});
+test('verification requests never silently become an offline model answer',async()=>{
+ const a=await boot({lookup:()=>Response.json({error:'Provider offline'},{status:422})});
+ a.elements.webPolicy.value='deep';
+ await turn(a,subject81+'?\n'+details81);
+ assert.equal(a.elements.webSheet.open,true);
+ assert.equal(a.elements.webStatus.textContent,'Provider offline');
+ assert.ok(!a.calls.some(c=>c.url.endsWith('/api/chat')));
+});
+test('private mode and unrecognised verified link requests withhold unverified answers',async()=>{
+ const a=await boot();
+ a.elements.webPolicy.value='off';
+ for(const q of [subject81+'?\n'+details81,'Background brief with verified website links.']){
+  const reply=await turn(a,q);
+  assert.match(reply.content,/no checked source/)
+ }
+ assert.ok(!a.calls.some(c=>c.url.endsWith('/api/chat')||c.url==='/web'));
+});
+test('unrelated or confidential pasted material cannot be automatically appended to research',async()=>{
+ const a=await boot();
+ a.elements.webPolicy.value='deep';
+ await turn(a,subject81+'?\n'+details81+'\nInternal project budget 123.');
+ assert.equal(a.elements.webSheet.open,true);
+ assert.equal(a.elements.webQuery.value,subject81);
+ assert.ok(!a.calls.some(c=>c.url==='/web'));
+ assert.equal(a.ctx.webIntent(subject81+'?\nDo not search the web.'),null);
+});
+test('Ask first displays the public subject, snippet-only verification states its limits',async()=>{
+ const r=report8();r.checked=0;r.sources[0].read=false;r.sources[0].kind='snippet only';
+ const a=await boot({lookup:()=>Response.json(r)});
+ await turn(a,subject81+'?\n'+details81);
+ assert.equal(a.elements.webQuery.value,subject81);
+ assert.ok(!a.calls.some(c=>c.url==='/web'));
+ const reply=await a.ctx.searchOnce(true);
+ assert.match(reply.content,/could not verify/);
+ assert.doesNotMatch(reply.content,/https:/);
+ assert.ok(!a.calls.some(c=>c.url.endsWith('/api/chat')))
+});
+test('an unsolicited verified domain claim cannot survive local chat',async()=>{
+ const a=await boot({answer:()=>segment('**Verified Website Link:** https://unverified.example.org/')});
+ const reply=await turn(a,'Tell me something interesting.');
+ assert.match(reply.content,/no checked web source/);
+ assert.doesNotMatch(reply.content,/unverified.example/)
+});
+test('a citation cannot cover an invented service',async()=>{
+ const a=await boot({lookup:()=>Response.json(report8()),answer:()=>segment('Miira Shah founded Bluefinch in 2019 for polishing services. [1]')});
+ a.elements.webPolicy.value='auto';
+ const reply=await turn(a,subject81+'? '+details81);
+ assert.doesNotMatch(reply.content,/polishing/);
+ assert.match(reply.content,/transport company/)
+});
+test('automatic British speech selects a local female voice and never silently switches accent',async()=>{
+ const a=await boot();
+ const voice=(name,lang='en-GB',localService=true)=>({name,lang,voiceURI:name,localService});
+ a.ctx.voices=[voice('Daniel'),voice('Samantha','en-US'),voice('Serena','en-GB',false)];
+ a.run('speechList=voices');
+ assert.equal(a.ctx.pickVoice(),undefined);
+ assert.match(a.ctx.missingVoice(),/Serena/);
+ a.ctx.voices.push(voice('Kate'),voice('Serena (Enhanced)','en_GB'));
+ assert.equal(a.ctx.pickVoice().name,'Serena (Enhanced)');
+ a.run("wantedVoice='Kate'");
+ assert.equal(a.ctx.pickVoice().name,'Kate');
+ assert.match(a.ctx.voiceSamples(),/How may I help/);
+ assert.match(a.ctx.styleGuide('direct','Hi'),/courteous/)
 });

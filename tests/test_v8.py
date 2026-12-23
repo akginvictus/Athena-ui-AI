@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 class Research(unittest.TestCase):
     def setUp(self):
-        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Athena.v8.py'))
+        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Athena.v8.1.py'))
         self.app = app['search_web'].__globals__
         self.addCleanup(self.app['RESEARCH_POOL'].shutdown, wait=True)
         self.sandbox = tempfile.TemporaryDirectory()
@@ -154,3 +154,11 @@ class Research(unittest.TestCase):
                 with self.assertRaisesRegex(self.app['UserIssue'], 'declined'):
                     self.app['search_web'](dict(mode='research',provider=name,key='sample',query=self.query),self.root)
                 self.assertEqual(client.request.call_count,3)
+
+    def test_founder_lookup_requires_direct_attribution(self):
+        query = 'Who is Miira Shah, founder of Bluefinch? Give me complete details with verified website links.'
+        self.assertIn('"bluefinch" "shah"', self.app['research_queries'](query, True))
+        subject = self.app['founder_subject'](query)
+        self.assertTrue(self.app['founder_passage'](subject,self.a))
+        self.assertFalse(self.app['founder_passage'](subject,'Miira Shah owns a studio.\nAlex founded Bluefinch.'))
+        self.assertFalse(self.app['founder_passage'](subject,'Miira Shah never founded Bluefinch.'))

@@ -1,23 +1,23 @@
-# Athena 8 compared with ChatGPT and Claude
+# Athena 1.0 compared with ChatGPT and Claude
 
 **Review date · 23 December 2026** · [Return to the setup guide](../README.md)
 
-This review compares the public product documentation linked below with the behaviour implemented in [Athena.v8.py](../Athena.v8.py). Features vary by plan, device and region. This review covers features. It includes no head-to-head model benchmark.
+This review compares the public product documentation linked below with the behaviour implemented in [Athena.v8.1.py](../Athena.v8.1.py). Features vary by plan, device and region. This review covers features. It includes no head-to-head model benchmark.
 
 ## Why replies can go wrong
 
 Four different problems can look like a model refusing to help.
 
-| Symptom | Likely explanation | What changed in Athena 8 |
+| Symptom | Likely explanation | What changed in Athena 1.0 |
 | --- | --- | --- |
 | A simple question triggers an argument | V4 gave the model a permanent business-adviser persona. The model could also imitate earlier replies. | Direct is the default. Strategy is optional. Old v4 answers enter as labelled reference excerpts. An original local model takes precedence over a saved persona in automatic selection. |
-| A short follow-up loses the subject | V4 used a fixed text allowance. A long reply could displace an entire earlier exchange. | V8 budgets for input and output, keeps recent exchanges and ranks earlier messages with correction cues and optional semantic matching. The Context control reports what was included. |
-| A compound question gets a partial answer | Output limits, timeouts, ambiguity and model capability can all contribute. | V8 requests ordered coverage and can continue a length-limited ordinary chat answer up to twice. Research uses a single checked answer. Manual continuation also stays in the same turn. It cannot verify that every part was answered correctly. |
-| An answer claims that a URL works | Without retrieval the model can generate convincing but invented links. | V8 can search, read public pages, check selected dates and inspect job postings. General search citations are built from the returned sources. If checks fail, the answer can fall back to extracts. A retrieved page can still be obsolete. |
+| A short follow-up loses the subject | V4 used a fixed text allowance. A long reply could displace an entire earlier exchange. | Athena budgets for input and output, keeps recent exchanges and ranks earlier messages with correction cues and optional semantic matching. The Context control reports what was included. |
+| A compound question gets a partial answer | Output limits, timeouts, ambiguity and model capability can all contribute. | Athena requests ordered coverage and can continue a length-limited ordinary chat answer up to twice. Research uses a single checked answer. Manual continuation also stays in the same turn. It cannot verify that every part was answered correctly. |
+| An answer claims that a URL works | Without retrieval the model can generate convincing but invented links. | Athena can search, read public pages, check selected dates and inspect job postings. General search citations are built from the returned sources. If checks fail, the answer can fall back to extracts. A retrieved page can still be obsolete. |
 
 ## Feature review
 
-| Capability | ChatGPT and Claude references | Athena 8 implementation and remaining gap |
+| Capability | ChatGPT and Claude references | Athena 1.0 implementation and remaining gap |
 | --- | --- | --- |
 | Conversational assistant | [ChatGPT overview](https://help.openai.com/en/articles/9260256-chatgpt-capabilities-overview) and [Claude projects](https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects) | **Local.** Choose an installed model and one of three styles. No hosted model weights or proprietary model routing are included. |
 | Memory and history | [ChatGPT memory](https://help.openai.com/en/articles/8590148-memory-faq) and [Claude chat search and memory](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context) | **Partial.** Editable profile, searchable transcripts and opt-in keyword recall. No automatic extraction of lasting personal facts or cross-device memory. |

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE = Path(__file__).resolve().parents[1] / 'Athena.v8.py'
+SOURCE = Path(__file__).resolve().parents[1] / 'Athena.v8.1.py'
 
 
 class WorkspaceTests(unittest.TestCase):
