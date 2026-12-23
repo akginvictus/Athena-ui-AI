@@ -2,7 +2,7 @@
   <img src="docs/athena.svg" width="86" height="86" alt="Athena logo">
 </p>
 
-<h1 align="center">Athena 5</h1>
+<h1 align="center">Athena 6</h1>
 <p align="center">A personal AI workspace for macOS, powered by your local Ollama model.</p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -15,9 +15,17 @@
 
 Athena puts chat, voice, documents, writing and visual creation in one browser window on your Mac. Open a document, ask follow-up questions, edit the answer and save a draft. When you return, you can reopen the conversation and download the original file.
 
-**The entire app is [Athena.v5.py](Athena.v5.py).** It includes the interface, a local Python server and SQLite storage. Ollama runs the language model. ComfyUI handles optional image and video generation. You can use local chat without a paid account, a hosted AI API key or any Python packages from pip.
+**The entire app is [Athena.v6.py](Athena.v6.py).** It includes the interface, a local Python server and SQLite storage. Ollama runs the language model. ComfyUI handles optional image and video generation. You can use local chat without a paid account, a hosted AI API key or any Python packages from pip.
 
-> **Upgrading from v4?** Stop the previous launcher with Control+C. Back up the [Athena data folder](#storage-and-privacy), then launch v5. It reads your existing chats, attachments, profile and settings. There is no need to download your model again. The previous [v4 source](https://github.com/akginvictus/Athena-ui-AI/blob/451fbc6a25f507a6a19eb6e5a5fc1ee6d3637c31/Athena.v4.py) remains available.
+> **Upgrading from v4 or v5?** Stop your old launcher with Control+C, back up the [data folder](#storage-and-privacy) and launch v6. Close older browser tabs. Check for **Athena 6.0** in Settings. Existing chat history, attachments, Memory and preferences are reused. You can keep your installed models.
+>
+> Previous versions remain available as [v5](Athena.v5.py) and [v4](https://github.com/akginvictus/Athena-ui-AI/blob/451fbc6a25f507a6a19eb6e5a5fc1ee6d3637c31/Athena.v4.py).
+
+## What changed in v6
+
+- **Search and answer in one turn.** Type `/search upcoming exhibitions in Paris` in the chat. Athena retrieves results through Ollama, passes the excerpts to your local model and keeps the source links with the answer.
+- **Read a public page.** Try `/read https://ollama.com/`. Only that page is requested. Athena does not follow links automatically.
+- **Finish longer answers.** When Ollama signals an output limit, Athena can request up to two continuations and join them in the same message. Stop and Escape still interrupt the reply.
 
 ## Quick start
 
@@ -43,10 +51,10 @@ You can also install another local chat model and select it under **Settings →
 
 ### 2. Start the app
 
-[Download Athena.v5.py](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/Athena.v5.py) into Downloads, then run this command.
+[Download Athena.v6.py](https://github.com/akginvictus/Athena-ui-AI/raw/refs/heads/main/Athena.v6.py) into Downloads, then run this command.
 
 ```sh
-python3 "$HOME/Downloads/Athena.v5.py"
+python3 "$HOME/Downloads/Athena.v6.py"
 ```
 
 Alternatively, clone the repository.
@@ -54,7 +62,7 @@ Alternatively, clone the repository.
 ```sh
 git clone https://github.com/akginvictus/Athena-ui-AI.git
 cd Athena-ui-AI
-python3 Athena.v5.py
+python3 Athena.v6.py
 ```
 
 Leave Terminal open. The launcher checks its own page and opens a browser. **On this Mac** indicates that Athena found a local chat model. If the indicator says **Offline**, open Settings, select an installed model and click **Reconnect**. To stop the launcher, press Control+C.
@@ -70,14 +78,16 @@ Ask “My workshop has a €600 budget. Suggest three ways to divide it.” Then
 | **Direct** | The default answers the question first, uses earlier context and handles multi-part requests in order. |
 | **Minimal** | Keeps style guidance short. Give the model your preferred format and level of detail. |
 | **Strategy** | Adds constructive disagreement and practical next steps when useful. |
-| **Reply length** | Brief, Standard, Detailed and Extended request up to 512, 2,048, 3,072 and 4,096 tokens. The model or context budget may lower that ceiling. |
+| **Reply length** | Brief, Standard, Detailed and Extended request up to 512, 2,048, 3,072 and 4,096 tokens per segment. Context limits can lower this ceiling. |
+| **Auto-continue** | On by default. Up to three text segments per reply. Switch it off to enforce one segment. Voice replies use one segment. |
+| **Web requests** | Ask first previews normal web requests. Automatic also searches directly when asked in plain language or by voice. Explicit slash commands run directly in regular chats. |
 | **Context window** | Choose 8K, 16K (default) or 32K tokens, subject to the model’s declared limit. Try 8K if memory is tight. |
 | **Recall** | Starts with **This chat**. Opt into **Include saved chats** to retrieve up to two matching user excerpts from other conversations in the same project. Ungrouped chats can only draw from other ungrouped chats. |
 | **File context** | Follow up on the latest attachments, or choose **New files only** to keep older files out of the next answer. |
 
-The full transcript stays available in the sidebar. Each model request uses a smaller selection of recent exchanges, matching older passages and relevant file excerpts. V5 quotes legacy replies as reference material to reduce imitation of an old persona. Retrieval uses keyword overlap and estimated token costs. It can miss information. Mention a distinctive name or repeat a crucial constraint.
+The full transcript stays available in the sidebar. Each model request uses a smaller selection of recent exchanges, matching older passages and relevant file excerpts. V6 quotes legacy replies as reference material to reduce imitation of an old persona. Retrieval uses keyword overlap and estimated token costs. It can miss information. Mention a distinctive name or repeat a crucial constraint.
 
-If an answer runs long, use **Stop** or Escape. **Continue** resumes a limited or interrupted answer in a new turn. **Try again** replaces the last reply. Branch first to preserve both versions. Generation stops after three minutes per request.
+If an answer runs long, use **Stop** or Escape. Automatic continuation only runs when Ollama reports a length stop and supplies new answer text. The same search results are reused. If you hit the cap, **Continue** adds to the existing reply, including a cut-off reply reopened from an earlier version. **Try again** replaces the last reply. Branch first to preserve both versions. Generation has a three-minute timeout per run. A normal stop, a service failure or a missing fact needs a different remedy from a length stop.
 
 ## Organise your work
 
@@ -111,13 +121,25 @@ The browser may offer an [on-device speech pack](https://developer.mozilla.org/e
 
 ## Web sources
 
-Chat runs locally by default. Typing a URL in chat does not fetch it.
+Chat uses the local model by default. A bare URL does not fetch a page. An explicit web command in a regular chat sends its argument to Ollama’s online service. No result file needs to be attached manually.
 
-1. Click the **globe** next to the composer. Enter a separate query, or choose **Read a public page** and enter a public HTTPS address without credentials, a query string or a fragment.
-2. Use an [Ollama API key](https://ollama.com/settings/keys) in that dialog or set `OLLAMA_API_KEY` before launch. The dialog clears the key after submission. Athena does not save it in chat history.
-3. **Search & attach** returns up to six result snippets. **Read & attach** requests text from one page. Inspect the sources, then send the draft to your local model. Without a key, **Open DuckDuckGo** opens a separate search and you can paste relevant text manually.
+| In Athena chat | Behaviour |
+| --- | --- |
+| `/search latest Paris exhibition dates` | Looks up the topic, attaches up to six snippets and starts the answer. |
+| `/read https://ollama.com/` | Requests the text of one public HTTPS page, then asks your model to summarise it. Use a URL without credentials, a query string or a fragment. |
+| “Search the web for Paris exhibition dates” | Previews the query by default. Select **Search & answer** or enable **Settings → Web requests → Automatic** for future direct requests. |
+| “Do a web search” | Offers a previous question for review when possible. A suggestion drawn from history always waits for you to submit it. |
+| Globe button | Edit the query or address, then choose **Search & answer** or **Attach only**. The second option lets you inspect the results and add more material before sending. |
 
-**Network boundary.** These actions send the entered query or public address to [Ollama’s online service](https://docs.ollama.com/capabilities/web-search), or the query to DuckDuckGo if you choose that button. Keep secrets out of this field. Athena never automatically sends your chat or profile to search. Sent results become regular local attachments. An excerpt can be outdated, and a working link does not prove a listing is open. Check the original source.
+### Connecting web search
+
+1. Try a search with Ollama running. Without an API key the app tries the [experimental search and fetch routes in Ollama 0.40.25](https://github.com/ollama/ollama/blob/v0.40.25/server/routes.go). The signed-in app relays the request to Ollama’s online service. Availability depends on the installed version, account and cloud settings.
+2. If prompted to sign in, run `ollama signin` in a separate Terminal tab. Complete sign-in and retry in Athena.
+3. You can instead enter a one-use [Ollama API key](https://ollama.com/settings/keys) in the globe dialog, or set `OLLAMA_API_KEY` before launch. The one-use key takes precedence. With a key, Athena contacts [Ollama’s web API](https://docs.ollama.com/capabilities/web-search) directly via HTTPS. The key field clears after submission. Keep keys out of messages, screenshots and Git.
+
+**Privacy.** Automatic mode can send the search terms or URL from a matching typed or spoken request online. Keep private details out of the query. The search payload excludes the rest of the conversation, profile, project instructions, uploaded files and audio. Temporary chat disables web tools. The DuckDuckGo button opens a separate search in your browser and never imports those results automatically.
+
+**Evidence.** A successful lookup stores the returned web text and clickable sources as an attachment to the regular chat. A search snippet can be outdated. A retrieved page may lack important text. Check the original before relying on a claim. If a search fails, the app keeps your draft and displays the error instead of sending a request to the model without evidence.
 
 ## Image and video
 
@@ -162,7 +184,9 @@ The launcher listens on `127.0.0.1:18743` or a free loopback port. A fresh key i
 
 | Symptom | Action |
 | --- | --- |
-| Safari shows an HTTPS-Only error or a blank page | From the repository directory run `python3 Athena.v5.py --browser chrome`. Or use `--no-browser` and copy the full private link into a supported browser. Keep HTTPS protection on. |
+| The model asks me to supply search snippets | Confirm you are using v6 and try the explicit `/search` command in a regular chat. If there is a sign-in error, follow the web setup above. |
+| A reply still ends early | Check **Auto-continue** and **Context**. Choose **Continue** if the last turn was interrupted. Larger contexts require more memory. |
+| Safari shows an HTTPS-Only error or a blank page | From the repository directory run `python3 Athena.v6.py --browser chrome`. Or use `--no-browser` and copy the full private link into a supported browser. Keep HTTPS protection on. |
 | A tab stops saving after a restart | Reopen the link printed by the current launcher. Only the current session key works. Avoid editing the same chat from multiple windows. |
 | Replies sound hostile, repetitive or unrelated | Choose **Direct** and a clean local model. Check Memory and project instructions. Start a new chat to leave earlier dialogue behind. |
 | Ollama reports a system-message ordering error | Use the original local model without embedded conversations. V5 sends one leading system message and has a text-only fallback for compatible Qwen templates. |
@@ -175,7 +199,7 @@ The launcher listens on `127.0.0.1:18743` or a free loopback port. A fresh key i
 The application code, CSS and JavaScript are embedded in one Python file. No build step is required. Run the server tests with Python. Client tests additionally use Node.js 20+ and its built-in test runner.
 
 ```sh
-python3 -m py_compile Athena.v5.py
+python3 -m py_compile Athena.v6.py
 python3 -m unittest discover -s tests -v
 node --test tests/chat.test.cjs
 ```

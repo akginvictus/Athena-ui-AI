@@ -1,4 +1,4 @@
-"""Regression cases for v5. The web service is a local stub, with no network calls."""
+"""Regression cases for v6. The web service is a local stub, with no network calls."""
 
 from http.client import HTTPSConnection
 import json
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE = Path(__file__).resolve().parents[1] / 'Athena.v5.py'
+SOURCE = Path(__file__).resolve().parents[1] / 'Athena.v6.py'
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -89,13 +89,39 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn(b"https://example.org/item", original)
         self.assertNotIn(b"test-token", original)
 
-    def test_search_rejects_chat_or_file_payload_and_requires_key(self):
-        with patch.dict("os.environ", {"OLLAMA_API_KEY":""}), patch("http.client.HTTPSConnection") as conn:
-            with self.assertRaises(self.app["UserIssue"]):
-                self.app["search_web"]({"query":"astronomy"}, self.root)
+    def test_signed_in_search_uses_loopback_without_forwarding_credentials(self):
+        with patch.dict("os.environ", {"OLLAMA_API_KEY":""}), patch("http.client.HTTPSConnection") as remote, \
+                patch.dict(self.app["search_web"].__globals__) as module:
+            from unittest.mock import Mock
+            connection = module["HTTPConnection"] = Mock()
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps({"results":[{"title":"Test","content":"Text",
+                                                                  "url":"https://example.org/a"}]}).encode()
+            self.app["search_web"]({"query":"astronomy"}, self.root)
+            connection.assert_called_once_with("127.0.0.1",11434,timeout=22)
+            call = connection.return_value.request.call_args
+            self.assertEqual(call.args[:2], ("POST","/api/experimental/web_search"))
+            self.assertEqual(json.loads(call.args[2]), {"query":"astronomy","max_results":6})
+            self.assertNotIn("Authorization",call.kwargs["headers"])
+            response.read.return_value = b'{"content":"Document","title":"Title"}'
+            self.app["search_web"]({"query":"https://example.org","mode":"page"}, self.root)
+            self.assertEqual(connection.return_value.request.call_args.args[1], "/api/experimental/web_fetch")
+            remote.assert_not_called()
+
+    def test_search_rejects_chat_and_surfaces_sign_in_or_service_errors(self):
+        with patch.dict("os.environ", {"OLLAMA_API_KEY":""}), patch("http.client.HTTPSConnection") as remote, \
+                patch.dict(self.app["search_web"].__globals__) as module:
+            from unittest.mock import Mock
+            connection = module["HTTPConnection"] = Mock()
             with self.assertRaises(ValueError):
                 self.app["search_web"]({"query":"astronomy", "key":"demo", "chat":"test"}, self.root)
-            conn.assert_not_called()
+            connection.assert_not_called()
+            for status, hint in ((401,'signin'),(404,'relay'),(429,'limit'),(500,'failed')):
+                connection.return_value.getresponse.return_value.status = status
+                with self.assertRaisesRegex(self.app["UserIssue"],hint):
+                    self.app["search_web"]({"query":"astronomy"}, self.root)
+            remote.assert_not_called()
 
     def test_web_page_read_uses_fixed_provider_without_following_page_links(self):
         for url in ("http://example.org/", "https://127.0.0.1/x", "https://example.org/?key=x",
@@ -119,7 +145,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_model_and_recall_preferences_persist(self):
         prefs = {"theme":"light", "lang":"en-GB", "voice":"", "speed":"1", "engine":"auto",
                  "device":"", "cap":"2048", "model":"test:latest", "tone":"direct", "v4":"yes",
-                 "recall":"current", "fileScope":"recent", "windowSize":"16384"}
+                 "webPolicy":"auto", "autoContinue":"on", "recall":"current", "fileScope":"recent", "windowSize":"16384"}
         self.chat(action="settings", prefs=prefs)
         self.assertEqual(self.chat(action="load")["prefs"], prefs)
 

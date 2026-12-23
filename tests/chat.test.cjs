@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v5.py'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v6.py'), 'utf8');
 const script = source.split('<script>')[1].split('</script>')[0];
 const qwen = 'hf.co/mradermacher/Qwen3.5-9B-heretic-v2-GGUF:Q4_K_M';
 const job = item => ({item, message:{}});
@@ -24,9 +24,9 @@ class Element {
   showModal(){this.open=true}
   close(){this.open=false}
 }
-async function boot() {
+async function boot(config={}) {
   const values={windowSize:'16384',recall:'current',tone:'direct',fileScope:'recent',
-                cap:'2048',lang:'en-GB',speed:'1',engine:'auto'};
+                webPolicy:'ask',autoContinue:'on',cap:'2048',lang:'en-GB',speed:'1',engine:'auto'};
   const elements=Object.fromEntries(Array.from(source.matchAll(/\bid="([^"]+)"/g),
       ([_,id])=>[id,new Element('div',values[id])]));
   const document=Object.assign(new Element(),{
@@ -37,6 +37,11 @@ async function boot() {
   const fetch=async (url,options)=>{
     const data=options.body ? JSON.parse(options.body) : {};
     calls.push({url,data});
+    if(url==='/web'){
+      if(config.lookup)return config.lookup(data,options);
+      return Response.json({name:'Search.txt',id:'file_web_0001',kind:'web',frames:0,
+          sources:[{title:'Train times',url:'https://example.org/schedule'}],summary:'1 web result'});
+    }
     if(url.endsWith('/tags'))return Response.json({models:[
       {name:'athena:latest',size:5},{name:qwen,size:10},{name:'remote:cloud',size:1},
       {name:'custom:latest',size:2}
@@ -47,6 +52,7 @@ async function boot() {
     if(url==='/memory')return Response.json({profile:{enabled:false}});
     if(url==='/chats')return Response.json(data.action==='load'?{chats:[],prefs:{}}:{rev:data.rev+1});
     if(url==='/media')return Response.json({text:'The meeting is on 19 June.',images:[]});
+    if(url.endsWith('/api/chat')&&config.answer)return config.answer(data,options);
     if(url.endsWith('/api/chat'))return new Response(JSON.stringify({
       message:{content:'Example reply'},done:true,done_reason:'stop'})+'\n');
     throw Error('Unexpected request '+url);
@@ -158,4 +164,208 @@ test('file follow-ups, neutral tone and safe clickable links',async()=>{
   assert.equal(ctx.externalLink('javascript:alert(1)'),null);
   assert.equal(ctx.externalLink('https://name@example.com'),null);
   assert.equal(ctx.externalLink('https://example.com').rel,'noopener noreferrer');
+});
+
+function segment(content, reason='stop'){
+  return new Response(JSON.stringify({message:{content},done:true,done_reason:reason})+'\n')
+}
+test('a direct search reaches the model and is saved together with its result',async()=>{
+  const {ctx,run,calls,elements}=await boot();
+  elements.input.value='/search Paris rail news';
+  const reply=await ctx.startReply();
+  assert.equal(reply.content,'Example reply',reply.note);
+  await run('saveQueue');
+  const searches=calls.filter(c=>c.url==='/web');
+  assert.deepEqual(searches.map(c=>c.data),[{query:'Paris rail news',mode:'search'}]);
+  const modelCall=calls.find(c=>c.url.endsWith('/api/chat')).data;
+  assert.match(modelCall.messages[0].content,/already retrieved/);
+  assert.match(modelCall.messages.at(-1).content,/19 June/);
+  assert.deepEqual(calls.filter(c=>c.data.action==='put').at(-1).data.files,['file_web_0001']);
+  await ctx.startReply(true);
+  assert.equal(calls.filter(c=>c.url==='/web').length,1);
+});
+
+test('natural requests ask first, then one action searches and answers',async()=>{
+  const {ctx,elements,calls}=await boot();
+  elements.input.value='Could you search the web for Paris rail news?';
+  await ctx.startReply();
+  assert.equal(elements.webSheet.open,true);
+  assert.equal(elements.webQuery.value,'Paris rail news');
+  assert.equal(calls.some(c=>c.url==='/web'),false);
+  elements.allowAuto.checked=true;
+  const reply=await ctx.searchOnce(true);
+  assert.equal(reply.content,'Example reply',reply.note);
+  assert.equal(elements.webPolicy.value,'auto');
+  assert.equal(elements.webSheet.open,false);
+  elements.input.value='Search online for Paris rail news tomorrow';
+  await ctx.startReply();
+  const searches=calls.filter(c=>c.url==='/web');
+  assert.equal(searches.length,2);
+  assert.equal(searches[1].data.query,'Paris rail news tomorrow');
+});
+
+test('an ambiguous follow-up previews the previous topic without sending it',async()=>{
+  const {ctx,elements,calls}=await boot();
+  elements.webPolicy.value='auto';
+  elements.input.value='Which trains run from Lyon on Sundays?';
+  await ctx.startReply();
+  elements.input.value='Do a web search';
+  await ctx.startReply();
+  assert.equal(elements.webSheet.open,true);
+  assert.equal(elements.webQuery.value,'Which trains run from Lyon on Sundays?');
+  assert.equal(calls.some(c=>c.url==='/web'),false);
+});
+
+test('automatic search recognises explicit voice requests and rejects incidental mentions',async()=>{
+  const {ctx,elements,calls}=await boot();
+  elements.webPolicy.value='auto';
+  for(const s of ['Do not search the web for this','The user said “search the web”','What does web search do?', 'https://example.org','What is the word search?']){
+    assert.equal(ctx.webIntent(s),null);
+  }
+  elements.input.value='Athena, please search the web for train times';
+  await ctx.startReply(false,true);
+  assert.deepEqual(calls.find(c=>c.url==='/web').data,{mode:'search',query:'train times'});
+  assert.equal(ctx.webIntent('/read https://example.org').mode,'page');
+  assert.equal(ctx.webIntent('Summarise this page https://example.org').mode,'page');
+});
+
+test('temporary chat and possible secrets cannot trigger automatic lookups',async()=>{
+  const {ctx,elements,calls}=await boot();
+  elements.webPolicy.value='auto';
+  elements.temporary.onclick();
+  elements.input.value='/search our private notes';
+  await ctx.startReply();
+  assert.equal(elements.webSheet.open,undefined);
+  elements.new.onclick();
+  elements.input.value='Search online for name@example.com';
+  await ctx.startReply();
+  assert.equal(elements.webSheet.open,true);
+  assert.ok(!calls.some(c=>c.url==='/web'));
+});
+
+test('search failure retains the draft and never fabricates a local search answer',async()=>{
+  const {ctx,calls,elements}=await boot({lookup:()=>Response.json({error:'Please sign in.'},{status:422})});
+  elements.input.value='/search trains';
+  await ctx.startReply();
+  assert.equal(elements.webSheet.open,true);
+  assert.match(elements.webStatus.textContent,/sign in/);
+  assert.equal(elements.input.value,'/search trains');
+  assert.equal(calls.some(c=>c.url.endsWith('/api/chat')),false);
+});
+
+test('Stop cancels lookup, preserving draft without generating or saving a turn',async()=>{
+  const {ctx,run,calls,elements}=await boot({lookup:(_,opts)=>new Promise((resolve,reject)=>{
+    opts.signal.addEventListener('abort',()=>reject(Error('aborted')));
+  })});
+  elements.input.value='/search rail news';
+  const waiting=ctx.startReply();
+  assert.equal(run('!!webPending'),true);
+  elements.send.onclick();
+  await waiting;
+  assert.equal(elements.input.value,'/search rail news');
+  assert.equal(run('uploading'),0);
+  assert.equal(run('chat.messages.length'),0);
+  assert.equal(calls.some(c=>c.url.endsWith('/api/chat')),false);
+});
+
+test('length stop resumes in one response and never repeats the search',async()=>{
+  const parts=[segment('The first answer is','length'),segment('The first answer is here.')];
+  const {ctx,run,calls,elements}=await boot({answer:()=>parts.shift()});
+  elements.input.value='/search trains';
+  const reply=await ctx.startReply();
+  await run('saveQueue');
+  assert.equal(reply.content,'The first answer is here.',reply.note);
+  assert.equal(reply.note,'');
+  const modelCalls=calls.filter(c=>c.url.endsWith('/api/chat'));
+  assert.equal(modelCalls.length,2);
+  assert.match(modelCalls[1].data.messages.at(-1).content,/Continue the unfinished/);
+  assert.equal(modelCalls[1].data.messages.at(-2).content,'The first answer is');
+  assert.equal(calls.filter(c=>c.url==='/web').length,1);
+  assert.equal(run('chat.messages.length'),2);
+  assert.equal(calls.filter(c=>c.data.action==='put').at(-1).data.answer,reply.content);
+});
+
+test('bounded continuation stops after three segments, then manual resume stays in place',async()=>{
+  let n=0;
+  const {ctx,run,elements}=await boot({answer:()=>segment('Part '+(++n),n===4?'stop':'length')});
+  elements.input.value='Give me four parts';
+  const reply=await ctx.startReply();
+  assert.equal(n,3);
+  assert.match(reply.note,/Continue/);
+  const completed=await ctx.startReply(false,false,true);
+  assert.equal(completed.content,'Part 1 Part 2 Part 3 Part 4');
+  assert.equal(run('chat.messages.length'),2);
+  assert.equal(completed.note,'');
+});
+
+test('an empty or repeated segment ends automatic attempts',async()=>{
+  for(const extra of ['','The complete first segment']){
+    let n=0;
+    const {ctx,elements}=await boot({answer:()=>segment(++n===1?'The complete first segment':extra,'length')});
+    elements.input.value='A long answer';
+    const result=await ctx.startReply();
+    assert.equal(result.content,'The complete first segment');
+    assert.equal(n,2);
+    assert.match(result.note,/no new text/);
+  }
+});
+
+test('auto-continue off and voice calls always use one segment',async()=>{
+  for(const voice of [true,false]){
+    let n=0;
+    const {ctx,elements}=await boot({answer:()=>segment('Part '+(++n),'length')});
+    if(!voice)elements.autoContinue.value='off';
+    elements.input.value='A long answer';
+    const result=await ctx.startReply(false,voice);
+    assert.equal(n,1);
+    assert.match(result.note,/Continue/);
+  }
+});
+
+test('Stop during continuation leaves the first segment saved and does not request another',async()=>{
+  let n=0, signalReady;
+  const waiting=new Promise(resolve=>{signalReady=resolve});
+  const {ctx,run,calls,elements}=await boot({answer:(_,options)=>{
+    if(!n++)return segment('Visible progress','length');
+    return new Promise((resolve,reject)=>{
+      options.signal.addEventListener('abort',()=>reject(Error('aborted')));
+      signalReady();
+    });
+  }});
+  elements.input.value='Explain a long topic';
+  const task=ctx.startReply();
+  await waiting;
+  elements.send.onclick();
+  await task;
+  await run('saveQueue');
+  const stored=calls.filter(c=>c.data.action==='put').at(-1).data;
+  assert.equal(stored.answer,'Visible progress');
+  assert.match(stored.note,/stopped/);
+  assert.equal(n,2);
+  assert.equal(run('active'),null);
+});
+
+test('manual resume completes a saved v4 reply without adding a user command',async()=>{
+  const {ctx,run,calls}=await boot({answer:()=>segment('finished.')});
+  ctx.legacy=pair('Which part is complete?','The first part is');
+  delete ctx.legacy[1].info;
+  ctx.legacy[1].note='Reply limit reached. Ask Athena to continue or choose a higher limit.';
+  run("chat.messages=legacy;chat.rev=1");
+  const reply=await ctx.startReply(false,false,true);
+  await run('saveQueue');
+  assert.equal(reply.content,'The first part is finished.');
+  assert.equal(run('chat.messages.length'),2);
+  assert.equal(calls.filter(c=>c.data.action==='put').at(-1).data.question,'Which part is complete?');
+});
+
+test('continuation windows reserve room for output and retain the original question',async()=>{
+  const {ctx}=await boot();
+  const original=[{role:'system',content:'Answer clearly.'},...pair('Old turn','old '.repeat(1300)),
+                  {role:'user',content:'Which ones are still available?'}];
+  const next=ctx.followUp(original,'older output '.repeat(2000)+'last words',4096,1024);
+  assert.equal(next.list[0].role,'system');
+  assert.equal(next.list.at(-3).content,'Which ones are still available?');
+  assert.match(next.list.at(-2).content,/last words$/);
+  assert.ok(ctx.messageCost(next.list)+next.chunk<=4096);
+  assert.equal(original.length,4);
 });

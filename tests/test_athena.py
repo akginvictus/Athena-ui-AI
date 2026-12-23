@@ -8,7 +8,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-SOURCE = Path(__file__).resolve().parents[1] / "Athena.v5.py"
+SOURCE = Path(__file__).resolve().parents[1] / "Athena.v6.py"
 
 
 class StorageTests(unittest.TestCase):
