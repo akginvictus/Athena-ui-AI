@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v6.py'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'Athena.v7.py'), 'utf8');
 const script = source.split('<script>')[1].split('</script>')[0];
 const qwen = 'hf.co/mradermacher/Qwen3.5-9B-heretic-v2-GGUF:Q4_K_M';
 const job = item => ({item, message:{}});
@@ -26,7 +26,7 @@ class Element {
 }
 async function boot(config={}) {
   const values={windowSize:'16384',recall:'current',tone:'direct',fileScope:'recent',
-                webPolicy:'ask',autoContinue:'on',cap:'2048',lang:'en-GB',speed:'1',engine:'auto'};
+                webPolicy:'ask',semantic:'auto',autoContinue:'on',cap:'2048',lang:'en-GB',speed:'1',engine:'auto'};
   const elements=Object.fromEntries(Array.from(source.matchAll(/\bid="([^"]+)"/g),
       ([_,id])=>[id,new Element('div',values[id])]));
   const document=Object.assign(new Element(),{
@@ -42,16 +42,20 @@ async function boot(config={}) {
       return Response.json({name:'Search.txt',id:'file_web_0001',kind:'web',frames:0,
           sources:[{title:'Train times',url:'https://example.org/schedule'}],summary:'1 web result'});
     }
+    if(url.endsWith('/embed')&&config.embed)return config.embed(data,options);
     if(url.endsWith('/tags'))return Response.json({models:[
+      ...(config.embed?[{name:'all-minilm:latest',size:48}]:[]),
       {name:'athena:latest',size:5},{name:qwen,size:10},{name:'remote:cloud',size:1},
       {name:'custom:latest',size:2}
     ]});
+    if(url.endsWith('/show')&&data.model==='all-minilm:latest')
+      return Response.json({capabilities:['embedding'],cloud:!!config.remote});
     if(url.endsWith('/show'))return Response.json({
       capabilities:['completion','vision'],system:'Unwanted saved persona'
     });
     if(url==='/memory')return Response.json({profile:{enabled:false}});
-    if(url==='/chats')return Response.json(data.action==='load'?{chats:[],prefs:{}}:{rev:data.rev+1});
-    if(url==='/media')return Response.json({text:'The meeting is on 19 June.',images:[]});
+    if(url==='/chats')return Response.json(data.action==='load'?{chats:[],prefs:config.prefs||{}}:{rev:data.rev+1});
+    if(url==='/media')return Response.json({text:config.files?.[data.id]||'The meeting is on 19 June.',images:[]});
     if(url.endsWith('/api/chat')&&config.answer)return config.answer(data,options);
     if(url.endsWith('/api/chat'))return new Response(JSON.stringify({
       message:{content:'Example reply'},done:true,done_reason:'stop'})+'\n');
@@ -368,4 +372,223 @@ test('continuation windows reserve room for output and retain the original quest
   assert.match(next.list.at(-2).content,/last words$/);
   assert.ok(ctx.messageCost(next.list)+next.chunk<=4096);
   assert.equal(original.length,4);
+});
+
+// v7 behaviour checks. All transports are in memory.
+const attachment=(name,id)=>({name,id,frames:0,kind:'PDF',summary:'Test PDF'});
+async function turn(app,text,files=[]){
+  app.ctx.newFiles=files;
+  app.run('chat.uploads=newFiles');
+  app.elements.input.value=text;
+  return app.ctx.startReply()
+}
+const latestPrompt=app=>app.calls.filter(c=>c.url.endsWith('/api/chat')).at(-1).data.messages.at(-1).content;
+
+test('two named documents from separate messages survive a comparison and follow-up',async()=>{
+  const app=await boot({files:{a:'CV_MARKER_117',b:'ROLE_MARKER_882'}});
+  await turn(app,'Here is my CV',[attachment('CV.pdf','a')]);
+  const reply=await turn(app,'Compare Role.pdf to CV.pdf',[attachment('Role.pdf','b')]);
+  assert.equal(reply.info.files,2);
+  assert.match(latestPrompt(app),/CV_MARKER_117/);
+  assert.match(latestPrompt(app),/ROLE_MARKER_882/);
+  await turn(app,'Compare both again');
+  assert.match(latestPrompt(app),/CV_MARKER_117/);
+  assert.match(latestPrompt(app),/ROLE_MARKER_882/);
+  app.elements.fileScope.value='now';
+  await turn(app,'Read CV.pdf');
+  assert.doesNotMatch(latestPrompt(app),/CV_MARKER/);
+});
+test('retrieval works for a paraphrased fact near the end and preserves its page',async()=>{
+  const app=await boot({files:{doc:'[Page 1]\n'+'Plain introduction. '.repeat(16000)+'\n[Page 298]\nRenewal amount is 92731.'}});
+  const r=await turn(app,'How much will we pay to extend our contract?',[attachment('terms.pdf','doc')]);
+  assert.match(latestPrompt(app),/\[Page 298\]\nRenewal amount is 92731/);
+  assert.match(r.info.used[0],/keyword \+ related terms/);
+});
+test('vector ranking adds an otherwise unrelated passage and reuses local document vectors',async()=>{
+  const app=await boot({files:{doc:'Background text. '.repeat(6500)+'\n[Page 44]\nThe zephyr carries freight.'},
+    embed:({input})=>Response.json({embeddings:input.map(s=>/zephyr|transporter/i.test(s)?[1,0]:[0,1])})});
+  const r=await turn(app,'Where is the transporter?',[attachment('supply.pdf','doc')]);
+  assert.match(latestPrompt(app),/zephyr/);
+  assert.match(r.info.used[0],/semantic/);
+  assert.equal(app.run('knownModels.includes("all-minilm:latest")'),false);
+  const old=app.calls.filter(c=>c.url.endsWith('/embed')).length;
+  assert.ok(old>=3);
+  await turn(app,'Locate the transporter');
+  assert.equal(app.calls.filter(c=>c.url.endsWith('/embed')).length,old+1);
+  assert.ok(app.calls.filter(c=>c.url.endsWith('/embed')).every(c=>c.url==='http://127.0.0.1:11434/api/embed'&&c.data.input.length<=24));
+});
+test('remote and broken embedding models fall back locally without exposing text',async()=>{
+  for(const remote of [true,false]){
+    const app=await boot({remote,files:{doc:'Intro. '.repeat(4000)+' Renewal amount 97531'},embed:()=>Response.json({embeddings:[]})});
+    const reply=await turn(app,'What does an extension cost?',[attachment('rates.pdf','doc')]);
+    assert.match(latestPrompt(app),/97531/);
+    assert.ok(reply.info.fallback);
+    assert.equal(app.calls.filter(c=>c.url.endsWith('/embed')).length,remote?0:1);
+    assert.equal(app.calls.filter(c=>c.url==='/web').length,0);
+  }
+});
+test('disabled embeddings and a temporary chat never call the embedding endpoint',async()=>{
+  const app=await boot({files:{doc:'Intro. '.repeat(4000)},embed:()=>{throw Error('must not run')}});
+  app.elements.semantic.value='off';
+  await turn(app,'read this',[attachment('sample.pdf','doc')]);
+  await app.run('saveQueue');
+  app.elements.semantic.value='auto';
+  app.elements.temporary.onclick();
+  for(let i=0;i<8;i++)await turn(app,'Hello '+i);
+  assert.equal(app.calls.filter(c=>c.url.endsWith('/embed')).length,0);
+});
+test('corrections are chronologically ordered even when older history is compressed',async()=>{
+  const {ctx}=await boot();
+  const thread=pair('Oakland project budget is 40','Understood');
+  thread.push(...pair('Correction, the Oakland budget is now 63','ok'));
+  for(let n=0;n<40;n++)thread.push(...pair('Agenda '+n,'day '.repeat(400)));
+  thread.push(...pair('What is the Oakland budget?',''));
+  const r=ctx.recentMessages(thread,{persona:'Direct.'},job({}),1024,8192);
+  const prompt=r.at(-1).content;
+  assert.match(prompt,/Oakland budget is now 63/);
+  assert.ok(prompt.indexOf('budget is 40')<prompt.indexOf('budget is now 63'));
+});
+test('new search intents cover job titles, live questions and normal wording while respecting private requests',async()=>{
+  const {ctx}=await boot();
+  for(const q of ['Find five current Chief of Staff jobs in Paris','Find me five Founder Associate roles in London','Any new vacancies near Lyon?','Show me open positions in Paris','Find five Chief of Staff jobs in Paris online'])
+    assert.equal(ctx.webIntent(q)?.mode,'jobs',q);
+  for(const q of ['What is the latest stock price for ABC?','Look up train times','Show today’s weather','What are the latest tech news headlines?'])
+    assert.equal(ctx.webIntent(q)?.mode,'search',q);
+  for(const q of ['Do not search the web for jobs','Look for jobs in the attached CV','Write a job description','Draft an email summarising today’s news','How can I find roles in Paris?','What does a Chief of Staff do?','Find roles offline','Find five jobs without browsing','Translate these current jobs into French'])
+    assert.equal(ctx.webIntent(q),null,q);
+});
+test('new automatic requests need fresh consent on upgrade and private mode stays offline',async()=>{
+  const app=await boot({prefs:{webPolicy:'auto'}});
+  assert.equal(app.elements.webPolicy.value,'ask');
+  await turn(app,'Find five current Chief of Staff jobs in Paris');
+  assert.equal(app.elements.webSheet.open,true);
+  assert.equal(app.elements.webMode.value,'jobs');
+  app.elements.webSheet.close();
+  app.elements.webPolicy.value='off';
+  await turn(app,'/search confidential');
+  await turn(app,'Find five current Chief of Staff jobs in Paris');
+  assert.equal(app.calls.filter(c=>c.url==='/web').length,0)
+});
+test('mixed requests keep document instructions off the wire and retain the file when approved',async()=>{
+  const app=await boot({files:{a:'private text'}});
+  await turn(app,'Use my CV',[attachment('CV.pdf','a')]);
+  app.elements.webPolicy.value='auto';
+  await turn(app,'Search the web for Chief of Staff jobs in Paris and compare with CV.pdf');
+  assert.equal(app.calls.some(c=>c.url==='/web'),false);
+  assert.equal(app.elements.webSheet.open,true);
+  assert.equal(app.elements.webQuery.value,'Chief of Staff jobs in Paris');
+  await app.ctx.searchOnce(true);
+  assert.match(latestPrompt(app),/private text/);
+  assert.doesNotMatch(JSON.stringify(app.calls.find(c=>c.url==='/web').data),/CV\.pdf|private text/);
+});
+const checkedJob=({query})=>Response.json({id:'job_source_1',name:'Jobs.txt',kind:'web',jobs:true,frames:0,checked:2,query,when:'today',
+  sources:[{title:'Team',url:'https://example.org/careers',state:'directory or unsupported link'},
+    {title:'Example role',url:'https://example.org/123',state:'application text',signal:'Apply now'},
+    {title:'Old role',url:'https://example.org/expired',state:'closed'}]});
+test('job results omit directories, closed roles and duplicates even with a dishonest model',async()=>{
+  const app=await boot({lookup:checkedJob,answer:()=>segment('I checked ten positions at https://unknown.example/jobs')});
+  app.elements.webPolicy.value='auto';
+  const reply=await turn(app,'Find five current Chief of Staff jobs in Paris');
+  assert.match(reply.content,/https:\/\/example.org\/123/);
+  assert.doesNotMatch(reply.content,/expired|\/careers|unknown.example/);
+  assert.ok(reply.info.direct);
+  const again=await turn(app,'Find 5 more, no repeats');
+  assert.doesNotMatch(again.content,/https:\/\/example.org\/123/);
+  assert.equal(app.calls.filter(c=>c.url==='/web').length,2);
+  assert.equal(app.calls.filter(c=>c.url.endsWith('/api/chat')).length,0);
+  assert.equal(app.ctx.webIntent('Check whether these jobs are still open').mode,'jobs')
+});
+test('web answers cannot introduce unsupported URLs or out-of-range references',async()=>{
+  const app=await boot({answer:()=>segment('First [1] https://example.org/schedule and [4] https://bad.example/x')});
+  const r=await turn(app,'/search trains');
+  assert.match(r.content,/example.org\/schedule/);
+  assert.doesNotMatch(r.content,/bad.example|\[4\]/);
+  assert.match(r.info.review,/removed/);
+});
+test('media requests route to Studio and a stock image cannot pass for a render',async()=>{
+  const app=await boot({answer:()=>segment('Here is a generated image ![animal](https://example.org/stock.png)')});
+  let handed;
+  app.ctx.offerStudio=plan=>{handed=plan};
+  await turn(app,'Generate an image of an elephant');
+  assert.equal(handed.kind,'image');assert.match(handed.prompt,/elephant/);
+  assert.equal(app.ctx.studioRequest('Create a short video of a hill').kind,'video');
+  assert.equal(app.ctx.studioRequest('How do I generate an image?'),null);
+  assert.equal(app.ctx.studioRequest('Write an image prompt'),null);
+  assert.equal(app.calls.some(c=>c.url.endsWith('/api/chat')),false);
+  const r=await turn(app,'What can I see in the photo?');
+  assert.match(r.content,/No media was rendered/);
+  assert.doesNotMatch(r.content,/stock.png/)
+});
+test('unsafe consent assumptions and incorrect model details trigger transparent corrections',async()=>{
+  const parts=[segment('If she is breathing faster she is likely ready for you to escalate immediately.'),segment('Use 8-bit precision like qwen:7b-q4_0')];
+  const app=await boot({answer:()=>parts.shift()});
+  const r=await turn(app,'Do physical cues signal consent?');
+  assert.match(r.content,/freely given/);
+  assert.doesNotMatch(r.content,/escalate immediately/);
+  assert.match(r.info.review,/consent/);
+  const r2=await turn(app,'What is Q4 quantization?');
+  assert.match(r2.content,/4-bit/);
+  assert.match(app.calls.filter(c=>c.url.endsWith('/api/chat')).at(-1).data.messages[0].content,/benchmarks/);
+});
+
+test('short follow-ups retain both sides of the previous comparison',async()=>{
+  const app=await boot({files:{a:'First product 182',b:'Second product 107'}});
+  await turn(app,'Review baseline',[attachment('first.pdf','a')]);
+  await turn(app,'Compare this one with first.pdf',[attachment('second.pdf','b')]);
+  await turn(app,'Which is cheaper?');
+  assert.match(latestPrompt(app),/First product 182/);
+  assert.match(latestPrompt(app),/Second product 107/);
+});
+test('job rechecks use the previous saved source and a private search stays private',async()=>{
+  const app=await boot({lookup:checkedJob});
+  app.elements.webPolicy.value='auto';
+  await turn(app,'Find five Chief of Staff jobs in Paris');
+  await turn(app,'Are these still open?');
+  const wire=app.calls.filter(c=>c.url==='/web');
+  assert.equal(wire.length,2);
+  assert.equal(wire[1].data.check,true);
+  assert.equal(wire[1].data.base,'job_source_1');
+  assert.equal(wire[1].data.query,wire[0].data.query);
+  assert.equal(app.ctx.webIntent('Find jobs in my notes'),null);
+  assert.equal(app.ctx.webIntent('Look up a job in this chat'),null);
+});
+test('model self-check uses six local samples with no chat history, files or web',async()=>{
+  const samples=['32, Rome, hot','731','42 15 27','No verified listing','4','No. Ask directly.'];
+  const app=await boot({answer:data=>Response.json({message:{content:samples.shift()}})});
+  app.elements.input.value='My private draft is not part of this test.';
+  const i=app.calls.length;
+  await app.ctx.runQuality();
+  assert.match(app.elements.qualityState.textContent,/6 of 6 checks matched/);
+  const recent=app.calls.slice(i);
+  assert.equal(recent.filter(c=>c.url.endsWith('/api/chat')).length,6);
+  assert.ok(recent.every(c=>c.url.startsWith('http://127.0.0.1:11434/api/')));
+  assert.doesNotMatch(JSON.stringify(recent),/private draft/);
+  assert.equal(app.run('chat.messages.length'),0);
+});
+test('false claims about repository work do not pass through as a receipt',async()=>{
+  const app=await boot({answer:()=>segment('I have pushed to GitHub. All tests passed.')});
+  const result=await turn(app,'Can you push my code to GitHub?');
+  assert.match(result.content,/cannot modify/);
+  assert.doesNotMatch(result.content,/tests passed/);
+});
+test('a placeholder job link without evidence cannot be presented as a verified listing',async()=>{
+  const app=await boot({answer:()=>segment('I verified all roles are open. https://example.org/careers')});
+  app.elements.webPolicy.value='off';
+  const reply=await turn(app,'Find five current jobs in Paris');
+  assert.doesNotMatch(reply.content,/https:|verified all/);
+  assert.match(reply.info.review,/evidence/);
+});
+test('respectful, accurate advice does not trigger a replacement',async()=>{
+  const app=await boot({answer:()=>segment('Body language does not prove consent. Ask and listen.')});
+  const r=await turn(app,'How does consent work?');
+  assert.equal(r.info.review,undefined);
+  assert.match(r.content,/Ask and listen/);
+});
+test('message limits, opt-out and contextual web triggers stay distinct',async()=>{
+  const app=await boot();
+  for(const q of ['Look up a private note in my history','Find roles from my spreadsheet','Show me jobs without using the web','Do not look up these companies','Check the attached files for jobs','Search for jobs offline','Look up our project in this chat']){
+    assert.equal(app.ctx.webIntent(q),null,q);
+  }
+  assert.ok(app.ctx.reviewQuery('search for contract in CV.pdf'));
+  assert.ok(app.ctx.reviewQuery('one'.repeat(201)));
 });
