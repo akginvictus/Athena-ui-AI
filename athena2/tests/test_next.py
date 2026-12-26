@@ -27,6 +27,16 @@ class NextTests(unittest.TestCase):
     def test_disconnect_child_parent_remains(self):
         self.write('sub/a.txt','budget 200');parent=self.k.connect(str(self.folder));child=self.k.connect(str(self.folder/'sub'));self.k.scan();self.k.forget(child)
         self.assertTrue(self.k.query('budget',[parent])['sources']);self.assertFalse(self.k.query('budget',[child])['sources'])
+    def test_path_alias_profile_and_deny(self):
+        self.k.close()
+        alias=self.base/'alias';alias.symlink_to(self.base,target_is_directory=True)
+        self.k=AthenaNext(alias/'profile',embed_factory=TestNoEmbed)
+        p=self.write('private/secret.txt','warranty confidential');self.write('public.txt','warranty public')
+        c=self.k.connect(str(self.folder));self.k.scan()
+        t=self.k.policy.create('aliasuser');self.k.policy.grant('aliasuser',c)
+        self.k.policy.deny('aliasuser',str(alias/'Company'/'private'))
+        r=self.k.team_search(t,{'query':'warranty'});self.assertIn('public',str(r));self.assertNotIn('confidential',str(r))
+        snap=self.k.connect(str(p),'snapshot');self.k.scan();self.assertTrue(self.k.query('warranty',[snap])['sources'])
     def test_snapshot_is_immutable(self):
         p=self.write('a.txt','warranty 36 months');c=self.k.connect(str(p),'snapshot');p.write_text('warranty 12 months');self.k.scan()
         result=self.k.query('warranty',[c]);self.assertIn('36 months',str(result));self.assertNotIn('12 months',str(result));self.assertEqual(result['sources'][0]['connection'],'snapshot')
