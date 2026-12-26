@@ -118,13 +118,14 @@ class TeamPolicy(NextDB):
     def deny(self,name,path):
         path=str(Path(path).expanduser())
         if not Path(path).is_absolute():raise ValueError('Absolute path required')
-        with self.db() as db:db.execute('INSERT OR IGNORE INTO denies VALUES(?,?)',(name,path))
+        with self.db() as db:db.executemany('INSERT OR IGNORE INTO denies VALUES(?,?)',[(name,p) for p in {path,str(Path(path).resolve())}])
     def scopes(self,principal,requested=None):
         with self.db() as db:
             current=db.execute('SELECT enabled,role FROM principals WHERE name=?',(principal['name'],)).fetchone()
             if not current or not current['enabled']:return [],[]
             granted=[r[0] for r in db.execute('SELECT collection FROM grants WHERE name=?',(principal['name'],))]
-            denied=[r[0] for r in db.execute('SELECT path FROM denies WHERE name=?',(principal['name'],))]
+            raw=[r[0] for r in db.execute('SELECT path FROM denies WHERE name=?',(principal['name'],))]
+            denied=sorted({p for x in raw for p in (x,str(Path(x).resolve()))})
         # Even admin API tokens require explicit grants to retrieve documents.
         return [c for c in granted if requested is None or c in requested],denied
     def audit(self,actor,action,outcome):
@@ -195,14 +196,14 @@ def next_verify_answer(answer,sources):
 
 class AthenaNext(LiveKnowledge):
     def __init__(self,root,embed_factory=LocalKnowledgeEmbeddings,interval=20):
-        self.profile=Path(root);self.profile.mkdir(mode=0o700,parents=True,exist_ok=True)
+        self.profile=Path(root).expanduser().resolve();self.profile.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.lock_fd=os.open(next_secure_file(self.profile,'knowledge-worker.lock'),os.O_RDWR|os.O_NOFOLLOW)
         try:
             fcntl.flock(self.lock_fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except OSError:
             os.close(self.lock_fd);raise UserIssue('Another Athena knowledge worker is active for this profile.')
         try:
-            super().__init__(root,embed_factory,interval)
+            super().__init__(self.profile,embed_factory,interval)
             self.queue=KnowledgeQueue(self.profile);self.queue.recover()
             self.policy=TeamPolicy(self.profile);self.observer=None;self.watch_paths=set()
             self.control_lock=threading.RLock();self.remote_adapter=RemoteMirror();self.ann_cache=None;self.ann_lock=threading.Lock()
