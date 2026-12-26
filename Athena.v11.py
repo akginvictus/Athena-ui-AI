@@ -349,6 +349,36 @@ header{height:74px;grid-template-columns:1fr auto 1fr}
 @media(max-width:1110px){#main #connection{display:none}}
 @media(max-width:600px){#main:not(.creating) header{position:relative;padding-bottom:33px;height:96px}#researchMode{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);padding:4px 9px}#dataBadge{max-width:46vw;overflow:hidden;text-overflow:ellipsis}}
 .kfolder{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.kfolder p{font-size:13px;color:var(--faint);white-space:pre-wrap;margin:6px 0}.kfolder button{font-size:12px;color:var(--blue);text-align:left}#knowledgeDialog details{margin:12px 0}#knowledgeFailures{max-height:200px;overflow:auto;font-size:12px}#knowledgeEngine{font-size:13px;color:var(--faint)}
+
+/* v11 workspace polish: a compact navigation rail and progressive disclosure. */
+#settings{padding:0;width:min(760px,calc(100vw - 32px));max-width:none;max-height:min(710px,calc(100dvh - 40px));border-radius:24px;overflow:hidden}
+#settings[open]{display:flex;flex-direction:column}
+.settingsHead{display:flex;align-items:center;justify-content:space-between;padding:19px 24px;border-bottom:1px solid var(--line);flex:none}
+.settingsHead h2{margin:0;font-size:23px}
+.settingsLayout{display:grid;grid-template-columns:154px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+.settingsNav{display:flex;flex-direction:column;gap:4px;padding:14px 10px;background:var(--side);border-right:1px solid var(--line)}
+.settingsTab{justify-content:flex-start;padding:11px 15px;border-radius:10px;font-size:14px;text-align:left;color:var(--faint);font-weight:500;white-space:nowrap}
+.settingsTab:hover{background:var(--hover);color:var(--ink)}.settingsTab[aria-pressed=true]{background:var(--active);color:var(--ink);font-weight:600;box-shadow:inset 3px 0 var(--blue)}
+.settingsContent{padding:20px 24px 24px;overflow-y:auto;min-width:0;min-height:0;scrollbar-width:thin}
+#settings .settingsPanel h3{margin:0 0 16px;font-size:19px;letter-spacing:-.4px}
+#settings .settingsPanel .split{margin:0;padding:12px 0;border-bottom:1px solid var(--line);min-height:49px;gap:14px;font-size:14px}
+#settings .settingsPanel select{max-width:60%;min-width:0;padding:7px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;line-height:1.3}
+#settings .settingsPanel .group{border:1px solid var(--line);padding:11px 15px 13px;border-radius:13px;margin:0 0 14px;background:var(--hover)}
+#settings .group .split{border:0;min-height:0;padding:4px 0 8px}#settings .group .status-dot{margin:0}
+#settings .settingHint{font-size:12px;line-height:1.55;margin:9px 0 16px}
+#settings .settingHelp{padding:8px 0 12px;font-size:12px;margin:0;color:var(--faint)}
+#settings .settingHelp summary{font-weight:500;color:var(--blue)}#settings .settingHelp p{margin:8px 0 0}
+#settings .settingsFoot{border-top:1px solid var(--line);padding:13px 24px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none}
+#settings .settingsFoot .buttons{margin:0;gap:8px}
+.turn:not(.me){margin-bottom:30px}.reply{font-size:16px;line-height:1.68}.reply p,.reply ul,.reply ol{margin-bottom:1em}.reply li+li{margin-top:7px}
+.reply h1,.reply h2,.reply h3,.reply h4{font-weight:650;letter-spacing:-.25px}.reply h2{font-size:21px}.reply h3{font-size:18px}
+.reply blockquote{margin:10px 0;padding:10px 15px;background:var(--hover);border-left:2px solid var(--blue);border-radius:0 9px 9px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.reply .citationMark{display:inline-block;font-size:11px;color:var(--blue);background:var(--hover);border:1px solid var(--line);border-radius:5px;padding:0 4px;line-height:1.5;vertical-align:1px;font-weight:600;white-space:nowrap}
+.reply .answerSources{margin:16px 0 4px;border:1px solid var(--line);border-radius:12px;padding:10px 13px;background:var(--surface);font-size:13px;line-height:1.55}
+.answerSources summary{font-weight:600;color:var(--faint);font-size:13px}.answerSources[open] summary{margin-bottom:10px}.answerSources .reply{font-size:13px;line-height:1.55}.answerSources .reply blockquote{font-size:13px}
+.contextNote{margin:8px 0 0;padding:5px 0;color:var(--faint)}.contextNote summary{font-weight:500}.contextNote[open]{width:100%;padding:10px 12px;background:var(--hover);border-radius:10px}.contextNote[open] summary{margin-bottom:8px}
+@media(max-width:600px){#settings{width:calc(100vw - 20px);max-height:calc(100dvh - 24px);border-radius:18px}.settingsLayout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.settingsNav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px;gap:3px}.settingsTab{padding:8px 12px;font-size:13px}.settingsTab[aria-pressed=true]{box-shadow:inset 0 -2px var(--blue)}.settingsContent{padding:16px}.settingsHead,.settingsFoot{padding:12px 16px}.reply{font-size:15px}}
+
 </style>
 </head>
 <body>
@@ -584,33 +614,29 @@ header{height:74px;grid-template-columns:1fr auto 1fr}
  <div class="buttons"><button id="exportDraft" class="link">Download .md</button><button id="attachDraft">Attach to chat</button><span class="grow"></span><button id="saveDraft" class="primary">Save version</button></div>
 </dialog>
 <dialog id="settings" aria-labelledby="settingTitle">
- <button class="icon x" aria-label="Close settings" data-close><svg class="i"><use href="#close"/></svg></button>
- <h2 id="settingTitle">Settings</h2>
- <div class="group">
+ <div class="settingsHead"><h2 id="settingTitle">Settings</h2><button class="icon" aria-label="Close settings" data-close><svg class="i"><use href="#close"/></svg></button></div>
+ <div class="settingsLayout"><nav class="settingsNav" aria-label="Settings sections"><button type="button" class="settingsTab" data-setting="general" aria-controls="setting-general" aria-pressed="true">General</button><button type="button" class="settingsTab" data-setting="knowledge" aria-controls="setting-knowledge" aria-pressed="false">Knowledge</button><button type="button" class="settingsTab" data-setting="web" aria-controls="setting-web" aria-pressed="false">Web</button><button type="button" class="settingsTab" data-setting="voice" aria-controls="setting-voice" aria-pressed="false">Voice</button><button type="button" class="settingsTab" data-setting="storage" aria-controls="setting-storage" aria-pressed="false">Data</button></nav><div class="settingsContent"><section class="settingsPanel" id="setting-general" aria-label="Model & conversation"><h3>Model & conversation</h3> <div class="group">
  <div class="split"><span class="status-dot" id="connectedText">Checking Ollama</span><button class="link" id="checkAgain">Reconnect</button></div>
  <p id="actualModel"></p>
  <button class="link" id="openQuality">Check model quality</button>
  </div>
- <h3>Conversation</h3>
  <label class="split">Local model<select id="pickModel"><option value="">Automatic</option></select></label>
  <label class="split">Style<select id="tone"><option value="direct">Direct</option><option value="minimal">Minimal</option><option value="advisor">Strategy</option></select></label>
- <p id="toneInfo"></p>
+ <details class="settingHelp"><summary>About response style</summary><p id="toneInfo"></p></details>
  <label class="split">Reply length<select id="cap"><option value="512">Brief</option><option value="2048" selected>Standard</option><option value="3072">Detailed</option><option value="4096">Extended</option></select></label>
- <p id="limitInfo"></p>
+ <details class="settingHelp"><summary>Reply and continuation limits</summary><p id="limitInfo"></p></details>
  <label class="split">Auto-continue<select id="autoContinue"><option value="on">On · up to twice</option><option value="off">Off</option></select></label>
- <label class="split">Web requests<select id="webPolicy"><option value="ask">Ask first</option><option value="off">Private</option><option value="auto">Auto</option><option value="deep">Deep Research</option></select></label>
- <label class="split">Search provider<select id="provider"><option value="ollama">Ollama</option><option value="firecrawl">Firecrawl</option><option value="tavily">Tavily</option></select></label>
- <p class="webTip">Private disables online lookups. Ask first previews natural requests. Explicit /search, /research and /read commands can go directly online. Auto and Deep Research can send names, questions, voice transcripts and earlier public queries automatically. Searches include spelling variants and up to six public page reads. Provider charges may apply. Open the globe to enter a one-use key.</p>
- <label class="split">Document search<select id="semantic"><option value="auto">Local · automatic</option><option value="off">Keywords only</option></select></label>
- <p id="encoderHint">For semantic search, install all-minilm in Ollama. Otherwise Athena uses keywords and related terms.</p>
+</section><section class="settingsPanel" id="setting-knowledge" hidden aria-label="Context & retrieval"><h3>Context & retrieval</h3> <label class="split">Document search<select id="semantic"><option value="auto">Local · automatic</option><option value="off">Keywords only</option></select></label>
+ <p class="settingHint" id="encoderHint">For semantic search, install all-minilm in Ollama. Otherwise Athena uses keywords and related terms.</p>
  <label class="split">Context window<select id="windowSize"><option value="8192">8K · Light</option><option value="16384" selected>16K · Standard</option><option value="32768">32K · More memory</option></select></label>
  <label class="split">Recall<select id="recall"><option value="current">This chat</option><option value="saved">Include saved chats</option></select></label>
- <p id="recallInfo"></p>
+ <details class="settingHelp"><summary>What Athena recalls</summary><p id="recallInfo"></p></details>
  <label class="split">File context<select id="fileScope"><option value="recent">Follow up on files</option><option value="now">New files only</option></select></label>
- <p>Recent files can be combined across messages. Use exact filenames to choose documents. Context lists the material selected. Memory is separate. Larger windows can slow down your Mac.</p>
- <div class="line"></div>
- <h3>Voice</h3>
- <label class="split">Language<select id="lang" aria-label="Language"><option value="en-US">English (US)</option><option value="en-GB" selected>English (UK)</option><option value="en-IN">English (India)</option><option value="fr-FR">Français</option><option value="hi-IN">हिन्दी</option><option value="es-ES">Español</option><option value="de-DE">Deutsch</option></select></label>
+ <details class="settingHelp"><summary>About file context and memory</summary><p>Recent files can be combined across messages. Use exact filenames to choose documents. Context lists the material selected. Memory is separate. Larger windows can slow down your Mac.</p></details>
+</section><section class="settingsPanel" id="setting-web" hidden aria-label="Search & privacy"><h3>Search & privacy</h3> <label class="split">Web requests<select id="webPolicy"><option value="ask">Ask first</option><option value="off">Private</option><option value="auto">Auto</option><option value="deep">Deep Research</option></select></label>
+ <label class="split">Search provider<select id="provider"><option value="ollama">Ollama</option><option value="firecrawl">Firecrawl</option><option value="tavily">Tavily</option></select></label>
+ <p class="settingHint">Private keeps lookups offline. Auto and Deep Research may send your questions to the selected provider.</p><details class="settingHelp"><summary>Web privacy and provider details</summary><p class="webTip">Private disables online lookups. Ask first previews natural requests. Explicit /search, /research and /read commands can go directly online. Auto and Deep Research can send names, questions, voice transcripts and earlier public queries automatically. Searches include spelling variants and up to six public page reads. Provider charges may apply. Open the globe to enter a one-use key.</p></details>
+</section><section class="settingsPanel" id="setting-voice" hidden aria-label="Speech & microphone"><h3>Speech & microphone</h3> <label class="split">Language<select id="lang" aria-label="Language"><option value="en-US">English (US)</option><option value="en-GB" selected>English (UK)</option><option value="en-IN">English (India)</option><option value="fr-FR">Français</option><option value="hi-IN">हिन्दी</option><option value="es-ES">Español</option><option value="de-DE">Deutsch</option></select></label>
  <label class="split">Speech recognition<select id="engine" aria-label="Speech recognition"><option value="auto">Automatic · local</option><option value="browser">Browser · on device</option><option value="ollama">Ollama · Gemma 4</option></select></label>
  <label class="split">Microphone<select id="device" aria-label="Microphone"><option value="">System default</option></select></label>
  <div class="split"><button id="detect" class="link">Find microphones</button><button id="voiceCheck" class="link">Check speech setup</button></div>
@@ -618,12 +644,11 @@ header{height:74px;grid-template-columns:1fr auto 1fr}
  <label class="split">Speaking voice<select id="voice" aria-label="Speaking voice"></select></label>
  <label class="split">Speed<select id="speed" aria-label="Speaking speed"><option value="0.85">0.85×</option><option value="1" selected>1×</option><option value="1.15">1.15×</option><option value="1.3">1.3×</option></select></label>
  <p id="voiceInfo"></p><button class="link" id="testVoice">Preview voice</button>
- <div class="line"></div>
- <h3>Storage on this Mac</h3>
- <p>Text and voice transcripts are saved in your Mac account. Athena discards the microphone audio after transcription. Opening a chat restores its full transcript. Replies use recent turns and selected excerpts. Web searches send terms, variants and up to six page addresses to the selected provider. Automatic mode can reuse an earlier search query for a follow-up. Attached documents use selected excerpts and videos use four frames without sound. Sent files and created media are also saved locally.</p>
+</section><section class="settingsPanel" id="setting-storage" hidden aria-label="Storage & privacy"><h3>Storage & privacy</h3> <p>Text and voice transcripts are saved in your Mac account. Athena discards the microphone audio after transcription. Opening a chat restores its full transcript. Replies use recent turns and selected excerpts. Web searches send terms, variants and up to six page addresses to the selected provider. Automatic mode can reuse an earlier search query for a follow-up. Attached documents use selected excerpts and videos use four frames without sound. Sent files and created media are also saved locally.</p>
  <details><summary>Privacy and file locations</summary><p>Chats and settings are stored in <code>~/Library/Application Support/Athena/chats.sqlite3</code>. Profile notes are in <code>memory.json</code> in the same folder. These files are not encrypted by Athena. Deleting a chat leaves your saved profile intact.</p>
  <p>The app uses local speech recognition and local voices. A speech pack or optional transcription model may require a one-time download. Voice mode takes turns and pauses when you leave this tab.</p></details>
- <div class="buttons"><span class="version">Athena 2.0 / v9</span><span class="grow"></span><button id="openMemory">Memory</button><button class="primary" data-close>Done</button></div>
+</section></div></div>
+ <div class="settingsFoot"><span class="version">Athena 2.0 / v11</span><div class="buttons"><button id="openMemory">Memory</button><button class="primary" data-close>Done</button></div></div>
 </dialog>
 <dialog id="qualitySheet" aria-labelledby="qualityHeading">
  <button class="icon x" aria-label="Close model check" data-close><svg class="i"><use href="#close"/></svg></button>
@@ -2018,10 +2043,11 @@ function sourceLinks(files){
  return box
 }
 function inline(parent,str){
- const markers=/\x60([^\x60\n]+)\x60|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*/g;
+ const markers=/\x60([^\x60\n]+)\x60|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|\[(K\d+)\]/gi;
  let offset=0;
  for(const hit of str.matchAll(markers)){
   linkedText(parent,str.slice(offset,hit.index));
+  if(hit[5]){parent.append(make('span','citationMark','['+hit[5].toUpperCase()+']'));offset=hit.index+hit[0].length;continue}
   const tag=make(hit[1]?'code':hit[4]?'em':'strong');
   if(hit[1])tag.textContent=hit[1];else linkedText(tag,hit[2]||hit[3]||hit[4]);
   parent.append(tag);offset=hit.index+hit[0].length
@@ -2432,7 +2458,19 @@ function bindWorkspace(){
   }finally{$('attachDraft').disabled=false}
  }
 }
-function formatReply(el,text){
+function formatReply(el,text,compact=true){
+ if(compact&&/\[K\d+\]/i.test(text)){
+  const heading=/\n\s*\*\*Sources(?: \(retrieved passages\))?\*\*\s*\n/i.exec(text);
+  const fallback=/\n\s*(?=\[K\d+\]\s+[^\n]+\n>)/i.exec(text);
+  const split=heading||fallback;
+  if(split&&split.index>0){
+   const answer=text.slice(0,split.index).trim(),references=text.slice(split.index+split[0].length).trim();
+   formatReply(el,answer,false);
+   const detail=make('details','answerSources'),count=new Set([...references.matchAll(/\[K\d+\]/gi)].map(m=>m[0].toUpperCase())).size;
+   detail.append(make('summary','',(heading?'Sources':'Retrieved evidence')+(count?' · '+count:'')));
+   const content=make('div','reply');formatReply(content,references,false);detail.append(content);el.append(detail);return
+  }
+ }
  const out=document.createDocumentFragment(),rows=text.replace(/\r/g,'').split('\n');
  const add=tag=>{const x=make(tag);out.append(x);return x};
  const cells=line=>line.trim().replace(/^\||\|$/g,'').split('|').map(s=>s.trim());
@@ -2449,7 +2487,11 @@ function formatReply(el,text){
    row(line,'th');i++;while(rows[i+1]?.includes('|'))row(rows[++i],'td')
   }else if(/^#{1,6}\s/.test(line)){
    inline(add('h'+Math.min(4,1+line.indexOf(' '))),line.replace(/^#+\s+/,''))
-  }else if(/^>\s/.test(line)){inline(add('blockquote'),line.slice(2))}
+  }else if(/^>\s/.test(line)){
+   const quote=add('blockquote');let part=line.slice(2);
+   while(rows[i+1]&&/^>\s?/.test(rows[i+1].trim())){const next=rows[++i].trim().replace(/^>\s?/,'');if(next&&!/^[•\\>]+$/.test(next))part+='\n'+next}
+   inline(quote,part)
+  }
   else if(/^(?:[-+*]|\d+[.)])\s+/.test(line)){
    const tag=/^\d/.test(line)?'ol':'ul';
    if(!list||list.localName!==tag){list=add(tag);if(tag==='ol')list.start=parseInt(line,10)||1}
@@ -2486,10 +2528,12 @@ function draw(){
    if(!busy&&m.info){
     const c=m.info,d=make('details','contextNote');
     if(c.web||c.review||c.direct){
-     turn.append(make('span','trace warn',c.direct?'Job page checks · '+(c.checked||0)+' pages read · no model-generated listings':c.web==='attached'?'Attached web evidence · '+(c.checked||0)+' pages read':c.web==='saved'?'Earlier web evidence · no new lookup':'Answer check'));
-     if(c.review)turn.append(make('span','trace',c.review))
+     if(c.review&&/failed validation|could not|insufficient|unavailable/i.test(c.review))turn.append(make('span','trace warn',c.review));
+     if(c.review)d.append(make('span','trace',c.review));
+     if(c.web||c.direct)d.append(make('span','trace',c.direct?'Job page checks · '+(c.checked||0)+' pages read':c.web==='attached'?'Attached web evidence':'Earlier web evidence'))
     }
-    d.append(make('summary','','Context · '+(c.turns+c.earlier)+' prior turns'+(c.other?' · '+c.other+' saved excerpts':'')+(c.files?' · '+c.files+' files':'')),
+    d.prepend(make('summary','','Answer details'+(c.files?' · '+c.files+' sources':'')));
+    d.append(
      make('div','',c.direct?'Job results are assembled from retrieved pages.':c.model+' · '+c.window.toLocaleString('en-GB')+' tokens requested · '+c.turns+' recent pairs · '+c.earlier+' earlier excerpts'+(c.project?' · project brief':'')+(c.profile?' · profile enabled':'')+(c.sharedFile?' · project file context':'')));
     if(c.semanticHistory)d.append(make('span','trace','Semantic ranking of earlier user messages'));
     if(c.used)for(const text of c.used)d.append(make('span','trace',text));
@@ -3398,6 +3442,13 @@ async function startReply(retry=false,voice=false,resume=false,webReady=false){
  }
  return message
 }
+function settingsSection(name){
+ const target=$('setting-'+name);if(!target)return;
+ for(const tab of document.querySelectorAll('.settingsTab'))tab.setAttribute('aria-pressed',String(tab.dataset.setting===name));
+ for(const panel of document.querySelectorAll('.settingsPanel'))panel.hidden=panel!==target;
+ document.querySelector('.settingsContent').scrollTop=0
+}
+for(const tab of document.querySelectorAll('.settingsTab'))tab.onclick=()=>settingsSection(tab.dataset.setting);
 function openSettings(){
  if(mode==='dictate')endVoice(true);
  chatHints();stopSpeech();populateVoices();populateDevices(false).catch(()=>{});$('settings').showModal()
