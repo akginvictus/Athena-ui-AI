@@ -5748,13 +5748,14 @@ class TeamPolicy(NextDB):
     def deny(self,name,path):
         path=str(Path(path).expanduser())
         if not Path(path).is_absolute():raise ValueError('Absolute path required')
-        with self.db() as db:db.execute('INSERT OR IGNORE INTO denies VALUES(?,?)',(name,path))
+        with self.db() as db:db.executemany('INSERT OR IGNORE INTO denies VALUES(?,?)',[(name,p) for p in {path,str(Path(path).resolve())}])
     def scopes(self,principal,requested=None):
         with self.db() as db:
             current=db.execute('SELECT enabled,role FROM principals WHERE name=?',(principal['name'],)).fetchone()
             if not current or not current['enabled']:return [],[]
             granted=[r[0] for r in db.execute('SELECT collection FROM grants WHERE name=?',(principal['name'],))]
-            denied=[r[0] for r in db.execute('SELECT path FROM denies WHERE name=?',(principal['name'],))]
+            raw=[r[0] for r in db.execute('SELECT path FROM denies WHERE name=?',(principal['name'],))]
+            denied=sorted({p for x in raw for p in (x,str(Path(x).resolve()))})
         # Even admin API tokens require explicit grants to retrieve documents.
         return [c for c in granted if requested is None or c in requested],denied
     def audit(self,actor,action,outcome):
@@ -5825,14 +5826,14 @@ def next_verify_answer(answer,sources):
 
 class AthenaNext(LiveKnowledge):
     def __init__(self,root,embed_factory=LocalKnowledgeEmbeddings,interval=20):
-        self.profile=Path(root);self.profile.mkdir(mode=0o700,parents=True,exist_ok=True)
+        self.profile=Path(root).expanduser().resolve();self.profile.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.lock_fd=os.open(next_secure_file(self.profile,'knowledge-worker.lock'),os.O_RDWR|os.O_NOFOLLOW)
         try:
             fcntl.flock(self.lock_fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except OSError:
             os.close(self.lock_fd);raise UserIssue('Another Athena knowledge worker is active for this profile.')
         try:
-            super().__init__(root,embed_factory,interval)
+            super().__init__(self.profile,embed_factory,interval)
             self.queue=KnowledgeQueue(self.profile);self.queue.recover()
             self.policy=TeamPolicy(self.profile);self.observer=None;self.watch_paths=set()
             self.control_lock=threading.RLock();self.remote_adapter=RemoteMirror();self.ann_cache=None;self.ann_lock=threading.Lock()
@@ -6859,6 +6860,16 @@ class NextTests(unittest.TestCase):
     def test_disconnect_child_parent_remains(self):
         self.write('sub/a.txt','budget 200');parent=self.k.connect(str(self.folder));child=self.k.connect(str(self.folder/'sub'));self.k.scan();self.k.forget(child)
         self.assertTrue(self.k.query('budget',[parent])['sources']);self.assertFalse(self.k.query('budget',[child])['sources'])
+    def test_path_alias_profile_and_deny(self):
+        self.k.close()
+        alias=self.base/'alias';alias.symlink_to(self.base,target_is_directory=True)
+        self.k=AthenaNext(alias/'profile',embed_factory=TestNoEmbed)
+        p=self.write('private/secret.txt','warranty confidential');self.write('public.txt','warranty public')
+        c=self.k.connect(str(self.folder));self.k.scan()
+        t=self.k.policy.create('aliasuser');self.k.policy.grant('aliasuser',c)
+        self.k.policy.deny('aliasuser',str(alias/'Company'/'private'))
+        r=self.k.team_search(t,{'query':'warranty'});self.assertIn('public',str(r));self.assertNotIn('confidential',str(r))
+        snap=self.k.connect(str(p),'snapshot');self.k.scan();self.assertTrue(self.k.query('warranty',[snap])['sources'])
     def test_snapshot_is_immutable(self):
         p=self.write('a.txt','warranty 36 months');c=self.k.connect(str(p),'snapshot');p.write_text('warranty 12 months');self.k.scan()
         result=self.k.query('warranty',[c]);self.assertIn('36 months',str(result));self.assertNotIn('12 months',str(result));self.assertEqual(result['sources'][0]['connection'],'snapshot')
