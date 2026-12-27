@@ -67,21 +67,22 @@ class _WorkspaceState extends State<Workspace> {
     if(gateway==null&&mode!='phone'&&!(phoneFallback&&mode=='general')){setState(()=>page=2);toast('Pair your Mac or select On this phone.');return;}
     if((mode=='compare'||mode=='consensus')&&selected.length<2){toast('Choose at least two local models in Settings.');return;}
     final prior=messages.where((m)=>m['role']=='user'||m['role']=='assistant').toList();
-    final h=prior.reversed.take(6).toList().reversed.map<Map<String,String>>((e)=>{'role':e['role'] as String,'content':e['content'] as String}).toList();
+    final h=prior.where((e)=>e['local']!=true).toList().reversed.take(6).toList().reversed.map<Map<String,String>>((e)=>{'role':e['role'] as String,'content':e['content'] as String}).toList();
+    final phoneHistory=prior.where((e)=>e['local']==true).toList().reversed.take(4).toList().reversed.map<Map<String,String>>((e)=>{'role':e['role'] as String,'content':e['content'] as String}).toList();
     setState((){busy=true;messages.add({'role':'user','content':q}); input.clear();});bottom();
     try {
       Map<String,dynamic> data;bool onPhone=false;
       if(mode=='phone'||(gateway==null&&phoneFallback&&mode=='general')){
-        onPhone=true;data={'answer':await PhoneModel().answer(q,h),'warning':'On-device runtime · not saved on Mac'};
+        onPhone=true;data={'answer':await PhoneModel().answer(q,phoneHistory),'warning':'On-device runtime · not saved on Mac'};
       }else{
         try{data=await gateway!.call('chat',{'question':q,'chat':session,'model':model,'mode':mode,'models':selected,'save':save,'history':h});}
         catch(e){
           if(!phoneFallback||mode!='general'||save||(e is! SocketException&&e is! TimeoutException))rethrow;
-          onPhone=true;data={'answer':await PhoneModel().answer(q,h),'warning':'Mac unavailable · on-device runtime · not saved on Mac'};
+          onPhone=true;data={'answer':await PhoneModel().answer(q,phoneHistory),'warning':'Mac unavailable · on-device runtime · not saved on Mac'};
         }
       }
       if(!mounted)return;
-      setState((){online=!onPhone;status=onPhone?'On this phone':'Mac connected';messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':data['warning']});});
+      setState((){online=!onPhone;status=onPhone?'On this phone':'Mac connected';messages.last['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':data['warning'],'local':onPhone});});
     }catch(e){if(mounted)setState((){messages.add({'role':'error','content':'Could not complete the request. $e'});});}
     finally {if(mounted){setState(()=>busy=false);bottom();}}
   }
