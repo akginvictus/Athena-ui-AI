@@ -67,7 +67,7 @@ class Gateway:
             return [dict(r) for r in db.execute('SELECT role,content FROM mobile_chats WHERE principal=? AND chat=? ORDER BY position',(p['name'],chat))]
     def chats(self,p):
         with self.store.db() as db:
-            return [dict(r) for r in db.execute("SELECT a.chat,substr(a.content,1,80) AS title,MAX(b.created) AS updated FROM mobile_chats a JOIN mobile_chats b ON a.principal=b.principal AND a.chat=b.chat WHERE a.principal=? AND a.position=0 GROUP BY a.chat ORDER BY updated DESC LIMIT 50",(p['name'],))]
+            return [dict(r) for r in db.execute("SELECT chat,MAX(CASE WHEN position=0 THEN substr(content,1,80) END) AS title,MAX(created) AS updated FROM mobile_chats WHERE principal=? GROUP BY chat ORDER BY updated DESC LIMIT 50",(p['name'],))]
     def save(self,p,chat,q,a):
         with self.store.db() as db:
             n=db.execute('SELECT COALESCE(MAX(position),-1)+1 FROM mobile_chats WHERE principal=? AND chat=?',(p['name'],chat)).fetchone()[0]
