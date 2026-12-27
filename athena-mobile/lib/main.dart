@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'gateway.dart';
+import 'reminder_parser.dart';
 
 void main() => runApp(const AthenaApp());
 class AthenaApp extends StatelessWidget {
@@ -24,7 +25,7 @@ class _WorkspaceState extends State<Workspace> {
   final scroll = ScrollController();
   Gateway? gateway; bool busy = false, connecting = false, online = false, save = false;
   int page = 0;
-  String mode = 'general', model = '', session = chatId(), status = 'Not paired';
+  String mode = 'general', model = '', session = chatId(), status = 'Not paired', deviceId = '';
   List<String> models = [], selected = [];
   List<Map<String,dynamic>> messages = [], tasks = [], chats = [];
   @override void initState() {super.initState(); load();}
@@ -46,7 +47,7 @@ class _WorkspaceState extends State<Workspace> {
     try {
       final data=await gateway!.call('models',{});
       if(!mounted)return;
-      setState(() {models=List<String>.from(data['models']); if(!models.contains(model))model=models.isEmpty?'':models.first; online=true;status='Mac connected';});
+      setState(() {models=List<String>.from(data['models']); if(!models.contains(model))model=models.isEmpty?'':models.first; online=true;status='Mac connected';deviceId=data['device'] as String? ?? '';});
     } catch (_) {if(mounted)setState((){online=false;status='Mac unavailable — reminders still work';});}
     finally {if(mounted)setState(()=>connecting=false);}
   }
@@ -58,6 +59,9 @@ class _WorkspaceState extends State<Workspace> {
   }
   Future<void> send() async {
     final q=input.text.trim();if(q.isEmpty||busy)return;
+    final draft=parseReminder(q,DateTime.now());
+    if(draft!=null){await taskDialog(draft:draft);return;}
+    if(RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
     if(gateway==null){setState(()=>page=2);toast('Pair your Mac first.');return;}
     if((mode=='compare'||mode=='consensus')&&selected.length<2){toast('Choose at least two local models in Settings.');return;}
     final prior=messages.where((m)=>m['role']=='user'||m['role']=='assistant').toList();
@@ -76,8 +80,8 @@ class _WorkspaceState extends State<Workspace> {
     if(gateway==null)return;try{final result=await gateway!.call('history',{});if(!mounted)return;setState(()=>chats=(result['chats'] as List).map((e)=>Map<String,dynamic>.from(e)).toList());}catch(e){toast('$e');}
   }
   Future<void> openChat(String id) async {if(busy||gateway==null)return;try{final data=await gateway!.call('open',{'chat':id});if(mounted)setState((){session=id;save=true;messages=(data['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();page=0;});}catch(e){toast('$e');}}
-  Future<void> taskDialog() async {
-    final controller=TextEditingController();DateTime when=DateTime.now().add(const Duration(hours:1));bool daily=false;
+  Future<void> taskDialog({ReminderDraft? draft}) async {
+    final controller=TextEditingController(text:draft?.title??'');DateTime when=draft?.when??DateTime.now().add(const Duration(hours:1));bool daily=draft?.daily??false;
     await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('New reminder'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:controller,maxLength:200,decoration:const InputDecoration(labelText:'Remind me to…')),
@@ -88,7 +92,7 @@ class _WorkspaceState extends State<Workspace> {
         SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Repeat daily'),value:daily,onChanged:(v)=>setLocal(()=>daily=v)),
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()async{
         final title=controller.text.trim();if(title.isEmpty||when.isBefore(DateTime.now())){toast('Enter a reminder and future time.');return;}
-        try {final result=await native.invokeMethod<String>('schedule',{'id':chatId(),'title':title,'time':when.millisecondsSinceEpoch,'daily':daily});if(ctx.mounted)Navigator.pop(ctx);await loadTasks();toast(result??'Reminder saved');}catch(e){toast('Could not schedule: $e');}
+        try {final result=await native.invokeMethod<String>('schedule',{'id':chatId(),'title':title,'time':when.millisecondsSinceEpoch,'daily':daily});if(ctx.mounted)Navigator.pop(ctx);if(draft!=null)input.clear();await loadTasks();toast(result??'Reminder saved');}catch(e){toast('Could not schedule: $e');}
       },child:const Text('Schedule'))])));
     controller.dispose();
   }
@@ -110,7 +114,7 @@ class _WorkspaceState extends State<Workspace> {
     Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(children:[Row(children:[Icon(online?Icons.lock_outline:Icons.cloud_off_outlined,size:14,color:online?Colors.teal:null),const SizedBox(width:6),Expanded(child:Text('${online?'Private connection':'Offline'} · ${mode[0].toUpperCase()+mode.substring(1)}',style:Theme.of(context).textTheme.labelSmall,overflow:TextOverflow.ellipsis))]),const SizedBox(height:8),Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:TextField(controller:input,enabled:!busy,maxLines:5,minLines:1,textInputAction:TextInputAction.newline,decoration:const InputDecoration(hintText:'Message Athena',contentPadding:EdgeInsets.symmetric(horizontal:17,vertical:13)))),const SizedBox(width:9),IconButton.filled(onPressed:busy?null:send,tooltip:'Send',icon:const Icon(Icons.arrow_upward))])]))
   ]);
   Widget reminders()=>ListView(padding:const EdgeInsets.only(bottom:24),children:[pageTitle('Reminders','Available even when your Mac is off.'),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:FilledButton.icon(onPressed:taskDialog,icon:const Icon(Icons.add),label:const Text('New reminder'))),Padding(padding:const EdgeInsets.all(18),child:OutlinedButton(onPressed:()async{await native.invokeMethod('notificationSettings');await loadTasks();},child:const Text('Notification and alarm permissions'))),if(tasks.isEmpty)const Padding(padding:EdgeInsets.all(22),child:Text('No reminders yet.')),for(final t in tasks)ListTile(leading:Icon(t['daily']==true?Icons.repeat:Icons.notifications_none),title:Text(t['title']),subtitle:Text('${DateTime.fromMillisecondsSinceEpoch(t['time']).toLocal()} · ${t['exact']==true?'Exact requested':'Approximate'}'),trailing:IconButton(tooltip:'Delete reminder',icon:const Icon(Icons.delete_outline),onPressed:()async{await native.invokeMethod('deleteTask',t['id']);await loadTasks();}))]);
-  Widget settings()=>ListView(padding:const EdgeInsets.fromLTRB(22,12,22,24),children:[pageTitle('Connection','Your Mac remains the intelligence engine.'),Text(status),const SizedBox(height:12),if(gateway==null)...[TextField(controller:pair,maxLines:3,decoration:const InputDecoration(labelText:'Private pairing JSON')),const SizedBox(height:10),FilledButton(onPressed:connecting?null:connect,child:Text(connecting?'Pairing…':'Pair with Mac'))]else...[OutlinedButton(onPressed:connecting?null:reconnect,child:const Text('Check connection')),TextButton(onPressed:busy?null:()async{await native.invokeMethod('clearPair');if(mounted)setState((){gateway=null;online=false;models=[];selected=[];messages=[];chats=[];session=chatId();status='Not paired';});},child:const Text('Forget this device locally'))],const Divider(),Text('Intelligence',style:Theme.of(context).textTheme.titleLarge),
+  Widget settings()=>ListView(padding:const EdgeInsets.fromLTRB(22,12,22,24),children:[pageTitle('Connection','Your Mac remains the intelligence engine.'),Text(status),if(deviceId.isNotEmpty)SelectableText(deviceId,style:Theme.of(context).textTheme.labelSmall),const SizedBox(height:12),if(gateway==null)...[TextField(controller:pair,maxLines:3,decoration:const InputDecoration(labelText:'Private pairing JSON')),const SizedBox(height:10),FilledButton(onPressed:connecting?null:connect,child:Text(connecting?'Pairing…':'Pair with Mac'))]else...[OutlinedButton(onPressed:connecting?null:reconnect,child:const Text('Check connection')),TextButton(onPressed:busy?null:()async{await native.invokeMethod('clearPair');if(mounted)setState((){gateway=null;online=false;models=[];selected=[];messages=[];chats=[];session=chatId();deviceId='';status='Not paired';});},child:const Text('Forget this device locally'))],const Divider(),Text('Intelligence',style:Theme.of(context).textTheme.titleLarge),
     DropdownButton<String>(isExpanded:true,value:models.contains(model)?model:null,hint:const Text('Select local model'),items:models.map((m)=>DropdownMenuItem(value:m,child:Text(m,overflow:TextOverflow.ellipsis))).toList(),onChanged:busy?null:(v)=>setState(()=>model=v??'')),
     DropdownButton<String>(isExpanded:true,value:mode,items:const [DropdownMenuItem(value:'general',child:Text('General')),DropdownMenuItem(value:'knowledge',child:Text('Knowledge')),DropdownMenuItem(value:'research',child:Text('Private research')),DropdownMenuItem(value:'compare',child:Text('Council · Compare')),DropdownMenuItem(value:'consensus',child:Text('Council · Synthesis'))],onChanged:busy?null:(v)=>setState(()=>mode=v??'general')),
     if(mode=='compare'||mode=='consensus')...models.map((m)=>CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(m),value:selected.contains(m),onChanged:busy?null:(v)=>setState((){if(v==true&&selected.length<8){selected.add(m);}else{selected.remove(m);}}))),
