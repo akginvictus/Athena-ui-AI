@@ -13,6 +13,8 @@ mkdir -p "$KOTLIN" "$OUT/android/app/src/main/res/drawable"
 cp "$SRC/native/MainActivity.kt" "$KOTLIN/"
 cp "$SRC/native/AndroidManifest.xml" "$OUT/android/app/src/main/"
 cp "$SRC/native/athena_icon.xml" "$OUT/android/app/src/main/res/drawable/"
+mkdir -p "$OUT/android/app/src/main/res/xml"
+cp "$SRC/native/network_security_config.xml" "$OUT/android/app/src/main/res/xml/"
 cd "$OUT"
 flutter pub get
 dart format lib test
