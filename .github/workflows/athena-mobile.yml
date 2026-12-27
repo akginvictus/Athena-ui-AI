@@ -1,0 +1,38 @@
+name: Athena Mobile APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [athena-2.0-next]
+    paths: ['athena-mobile/**', '.github/workflows/athena-mobile.yml']
+permissions:
+  contents: read
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 Athena.v12.py --self-test
+          python3 athena-mobile/gateway/test_gateway.py -v
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: stable
+      - run: bash athena-mobile/build-android.sh "$RUNNER_TEMP/athena_mobile"
+      - run: |
+          mkdir -p dist
+          cp "$RUNNER_TEMP/athena_mobile/build/app/outputs/flutter-apk/app-debug.apk" dist/Athena.Mobile.apk
+          (cd dist && sha256sum Athena.Mobile.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Athena-Mobile-APK
+          path: dist/
+          if-no-files-found: error
