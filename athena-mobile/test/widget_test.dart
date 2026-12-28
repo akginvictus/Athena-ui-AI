@@ -56,6 +56,50 @@ void main(){
     expect(sent,contains('Summarise it.'));
     expect(tester.takeException(),isNull);
   });
+  testWidgets('restored local document is available for Nano follow-up without Mac', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    const id='00000000000000000000000000000002';
+    String? sent;
+    final saved=jsonEncode({'active':id,'chats':[{'id':id,'title':'Document','messages':[
+      {'role':'user','content':'Read report','local':true,'document':{'name':'report.pdf','method':'Local text','sections':[{'location':'page 89','text':'ORION budget is 950000 euros'}]}},
+      {'role':'assistant','content':'I read a document.','local':true}
+    ],'updated':1}],'memory':'','speak':false});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='loadWorkspace')return saved;
+      if(call.method=='nanoStatus')return 'available';
+      if(call.method=='nanoAnswer'){sent=call.arguments as String;return '950000 [D1]';}
+      if(call.method=='tasks')return '[]';
+      return null;
+    });
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('General chat'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Gemini Nano · on device'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'What is ORION budget?');
+    await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
+    expect(sent,contains('page 89'));expect(sent,contains('950000 euros'));expect(sent,contains('[D1]'));
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('single local Nano Council falls back without Mac and records actual model', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='nanoStatus')return 'available';
+      if(call.method=='nanoAnswer')return 'Local answer';
+      if(call.method=='tasks')return '[]';
+      return null;
+    });
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('General chat'));await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Council · Phone compare'),120,scrollable:find.byType(Scrollable).last);
+    await tester.tap(find.text('Council · Phone compare'));await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Use local Council'),120,scrollable:find.byType(Scrollable).last);
+    await tester.tap(find.text('Use local Council'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'Explain photosynthesis');
+    await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
+    expect(find.textContaining('Council did not run',findRichText:true),findsWidgets);
+    expect(tester.takeException(),isNull);
+  });
   for(final size in [const Size(320,800),const Size(393,900),const Size(720,840),const Size(840,720)]){
     testWidgets('adaptive workspace $size',(tester)async{
       tester.view.devicePixelRatio=1;tester.view.physicalSize=size;

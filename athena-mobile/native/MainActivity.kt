@@ -231,6 +231,14 @@ class MainActivity: FlutterActivity() {
                     }
                     "nanoCancel" -> {nanoJob?.cancel();result.success(null)}
                     "pairReady" -> result.success(getSystemService(KeyguardManager::class.java).isDeviceSecure)
+                    "encryptWorkspace" -> {
+                        val raw=call.argument<String>("workspace")!!;val password=call.argument<String>("password")!!
+                        nanoScope.launch {try{result.success(withContext(Dispatchers.IO){WorkspaceBackup.encrypt(raw,password)})}catch(_:Exception){result.error("BACKUP","Could not encrypt backup",null)}}
+                    }
+                    "decryptWorkspace" -> {
+                        val path=call.argument<String>("path")!!;val password=call.argument<String>("password")!!
+                        nanoScope.launch {try{result.success(withContext(Dispatchers.IO){WorkspaceBackup.decrypt(java.io.File(path),password)})}catch(_:Exception){result.error("BACKUP","Wrong password, damaged archive or unsupported backup",null)}}
+                    }
                     "loadWorkspace" -> result.success(Vault.get(this,"workspace"))
                     "storeWorkspace" -> { val data=call.arguments as String;require(data.length<=1500000);Vault.put(this,"workspace",data);result.success(null) }
                     "listen" -> dictation(result)

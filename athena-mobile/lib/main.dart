@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -11,6 +12,7 @@ import 'reminder_parser.dart';
 import 'phone_model.dart';
 import 'conversation_context.dart';
 import 'document_context.dart';
+import 'workspace_backup.dart';
 import 'studio.dart';
 import 'web_search.dart';
 import 'package:file_picker/file_picker.dart';
@@ -111,6 +113,46 @@ class _WorkspaceState extends State<Workspace> {
       }
     }catch(_){if(mounted)toast('Saved workspace could not be opened; existing storage was not replaced.');return;}
     if(mounted)setState(()=>workspaceReady=true);
+  }
+  bool backupBusy=false;
+  Future<String?> backupPassword(bool restore)async{
+    String password='';
+    return showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
+      title:Text(restore?'Unlock backup':'Protect backup'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Use at least 12 characters. A lost password cannot be recovered.'),TextField(obscureText:true,autocorrect:false,enableSuggestions:false,onChanged:(v){password=v;refresh((){});},decoration:const InputDecoration(labelText:'Backup password'))]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:password.length>=12&&password.length<=256?()=>Navigator.pop(ctx,password):null,child:Text(restore?'Unlock':'Continue'))]
+    )));
+  }
+  Future<void> backupWorkspace({bool restore=false})async{
+    if(busy||backupBusy||!workspaceReady)return;
+    final password=await backupPassword(restore);if(password==null||!mounted)return;
+    setState(()=>backupBusy=true);
+    try{
+      if(restore){
+        final chosen=await FilePicker.platform.pickFiles(type:FileType.any,withData:false);
+        final path=chosen?.files.single.path;if(path==null||!mounted)return;
+        final raw=await native.invokeMethod<String>('decryptWorkspace',{'path':path,'password':password});
+        if(raw==null)throw const FormatException('No backup data');
+        final data=validatedWorkspace(raw);
+        if(!mounted)return;
+        if(!await confirmDelete('Replace phone conversations and memory with this backup? Export your current workspace first if needed.',action:'Restore'))return;
+        if(!mounted||busy)return;
+        // Vault writes atomically; update memory only after the write succeeds.
+        await native.invokeMethod('storeWorkspace',jsonEncode(data));
+        if(!mounted)return;
+        setState((){localChats.clear();messages=[];session=chatId();localImage=null;imageSession=null;attachment=null;workspaceReady=false;});
+        await loadWorkspace();
+        toast('Backup restored. Pairing and reminders were not changed.');
+      }else{
+        if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages,'updated':DateTime.now().millisecondsSinceEpoch};
+        final data=validatedWorkspace(jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth}));
+        final bytes=await native.invokeMethod<Uint8List>('encryptWorkspace',{'workspace':jsonEncode(data),'password':password});
+        if(bytes==null||!mounted)return;
+        final path=await FilePicker.platform.saveFile(dialogTitle:'Save encrypted Athena backup',fileName:'Athena-backup.athena',bytes:bytes);
+        if(path!=null)toast('Encrypted backup saved. Keep the password safely.');
+      }
+    }catch(e){if(mounted)toast(e is PlatformException?e.message??'Backup operation failed.':'Backup operation failed; existing data preserved.');}
+    finally{if(mounted)setState(()=>backupBusy=false);}
   }
   Future<void> editMemory()async{
     String edited=memory;
@@ -351,7 +393,7 @@ class _WorkspaceState extends State<Workspace> {
     finally{if(mounted&&ticket==generation){setState((){busy=false;partial='';});phoneRequest=null;}}
   }
   Future<void> send() async {
-    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||!workspaceReady)return;
+    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||!workspaceReady)return;
     final draft=file==null?parseReminder(q,DateTime.now()):null;
     if(draft!=null){await taskDialog(draft:draft);return;}
     if(file==null&&RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
@@ -653,6 +695,7 @@ class _WorkspaceState extends State<Workspace> {
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),
     ListTile(title:const Text('Stop voice'),onTap:stopVoice),
+    ExpansionTile(title:const Text('Backup & restore'),children:[ListTile(title:const Text('Export encrypted workspace'),subtitle:const Text('Chats, extracted document evidence, memory and Council preferences. No credentials or reminders.'),onTap:busy||backupBusy?null:backupWorkspace),ListTile(title:const Text('Restore encrypted workspace'),onTap:busy||backupBusy?null:()=>backupWorkspace(restore:true))]),
     const Divider(),Text('Privacy',style:Theme.of(context).textTheme.titleMedium),
     ListTile(leading:const Icon(Icons.pause_circle_outline),title:Text(paused?'Resume Athena':'Pause connections'),subtitle:const Text('Stops local requests; Mac work already started may finish.'),onTap:()async{if(paused){setState(()=>paused=false);await reconnect();}else{pause();}}),
     ListTile(leading:const Icon(Icons.copy_outlined),title:const Text('Copy current conversation'),onTap:()async{await Clipboard.setData(ClipboardData(text:messages.map((m)=>'${m['role']}: ${m['content']}').join('\n\n')));toast('Conversation copied');}),
