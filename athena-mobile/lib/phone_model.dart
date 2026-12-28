@@ -2,48 +2,126 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// Only accepts a separately installed, trusted offline OpenAI-compatible
-/// inference runtime bound to Android loopback (for example llama-server).
-/// No arbitrary host, proxies, redirects, or cloud fallback.
+enum PhoneProvider { ollama, llama }
+class LocalModel {
+  const LocalModel(this.provider,this.id,this.bytes);
+  final PhoneProvider provider;
+  final String id;
+  final int bytes;
+  String get key => '${provider.name}:$id';
+  String get label => '${provider==PhoneProvider.ollama?'Ollama':'llama.cpp'} · $id';
+}
+
+/// Local-only transport: fixed loopback endpoints, no redirects, proxies, or
+/// automatic downloads. The user must trust the runtime and disable its cloud mode.
 class PhoneModel {
-  HttpClient? _active; bool _cancelled=false;
+  HttpClient? _active;
+  bool _cancelled=false;
   void cancel(){_cancelled=true;_active?.close(force:true);}
-  static const base = 'http://127.0.0.1:8080';
-  Future<Map<String,dynamic>> _call(String path,[Map<String,dynamic>? body]) async {
+  static const ollama='http://127.0.0.1:11434';
+  static const llama='http://127.0.0.1:8080';
+  String _base(PhoneProvider p)=>p==PhoneProvider.ollama?ollama:llama;
+  static bool safeId(Object? name)=>name is String && name.isNotEmpty && name.length<=240 &&
+    !RegExp(r'cloud|remote|embed|minilm|nomic|bge-|rerank',caseSensitive:false).hasMatch(name);
+  static bool remote(Map row)=>['remote_model','remote_host','cloud'].any((k){
+    final v=row[k];return v!=null && v!=false && v!='';
+  });
+  static List<LocalModel> parseModels(PhoneProvider provider,Map<String,dynamic> data){
+    final rows=data[provider==PhoneProvider.ollama?'models':'data'];
+    if(rows is! List)return [];
+    final found=<String,LocalModel>{};
+    for(final row in rows.take(100)){
+      if(row is! Map||remote(row))continue;
+      final id=provider==PhoneProvider.ollama?(row['name']??row['model']):row['id'];
+      final size=row['size'];
+      if(!safeId(id))continue;
+      if(provider==PhoneProvider.ollama&&(size is! int||size<=0))continue;
+      final item=LocalModel(provider,id as String,size is int?size:0);
+      found[item.key]=item;
+    }
+    return found.values.toList();
+  }
+  Future<T> _request<T>(PhoneProvider provider,String path,Map<String,dynamic>? body,
+      Future<T> Function(HttpClientResponse) consume,{Duration timeout=const Duration(minutes:4)}) async {
     if(_cancelled)throw StateError('Cancelled');
-    final client=HttpClient();_active=client;client.findProxy=(_)=>'DIRECT';client.connectionTimeout=const Duration(seconds:3);
-    try {
-      final uri=Uri.parse('$base$path');
+    final client=HttpClient();_active=client;
+    client.findProxy=(_)=>'DIRECT';client.connectionTimeout=const Duration(seconds:3);
+    try{
+      final uri=Uri.parse('${_base(provider)}$path');
       final req=body==null?await client.getUrl(uri):await client.postUrl(uri);
       req.followRedirects=false;
       if(body!=null){req.headers.contentType=ContentType.json;req.add(utf8.encode(jsonEncode(body)));}
-      final response=await req.close().timeout(const Duration(minutes:3));
-      final bytes=<int>[];
-      await for(final part in response.timeout(const Duration(seconds:30))){
-        bytes.addAll(part);if(bytes.length>1000000)throw const FormatException('Phone model output too large.');
-      }
-      if(response.statusCode!=200)throw StateError('Phone runtime rejected the request.');
-      return jsonDecode(utf8.decode(bytes)) as Map<String,dynamic>;
+      final response=await req.close().timeout(timeout);
+      if(response.statusCode!=200)throw StateError('Local runtime rejected the request (${response.statusCode}).');
+      return await consume(response).timeout(timeout);
     }finally{_active=null;client.close(force:true);}
   }
-  Future<String> model() async {
-    final data=await _call('/v1/models');
-    final rows=data['data'] as List?;
-    if(rows==null||rows.isEmpty)throw StateError('Install and start a trusted local model runtime on port 8080.');
-    final id=rows.first['id'];
-    if(id is! String||id.isEmpty||id.toLowerCase().contains('cloud'))throw StateError('Select a local model.');
-    return id;
+  Future<Map<String,dynamic>> _json(PhoneProvider p,String path,[Map<String,dynamic>? body,Duration timeout=const Duration(minutes:4)])=>
+    _request(p,path,body,(response)async{
+      final bytes=<int>[];
+      await for(final part in response.timeout(const Duration(seconds:45))){
+        bytes.addAll(part);if(bytes.length>1000000)throw const FormatException('Phone model output too large.');
+      }
+      return jsonDecode(utf8.decode(bytes)) as Map<String,dynamic>;
+    },timeout:timeout);
+  Future<List<LocalModel>> discover() async{
+    final found=<LocalModel>[];
+    for(final p in PhoneProvider.values){
+      if(_cancelled)throw StateError('Cancelled');
+      try{
+        final data=await _json(p,p==PhoneProvider.ollama?'/api/tags':'/v1/models',null,const Duration(seconds:4));
+        found.addAll(parseModels(p,data));
+      }catch(_){if(_cancelled)rethrow;}
+    }
+    // Prefer a small installed Ollama text model; explicit choice overrides this.
+    found.sort((a,b){
+      final provider=a.provider.index.compareTo(b.provider.index);
+      return provider!=0?provider:a.bytes.compareTo(b.bytes);
+    });
+    return found;
   }
-  Future<String> answer(String q,List<Map<String,String>> history) async {
-    final id=await model();
-    final data=await _call('/v1/chat/completions',{'model':id,'stream':false,'max_tokens':256,'temperature':0.3,'messages':[
-      {'role':'system','content':'You are Athena on this phone. Be concise and honest. Do not invent unavailable memories, sources or tool actions. No external tools.'},
+  Future<String> model() async{
+    final models=await discover();
+    if(models.isEmpty)throw StateError('No local chat models detected.');
+    return models.first.id;
+  }
+  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta}) async{
+    final models=catalog??await discover();
+    if(models.isEmpty)throw StateError('No local chat models detected.');
+    final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
+    final messages=[
+      {'role':'system','content':'You are Athena on this phone, a private personal assistant. Answer clearly and honestly. Do not invent memory, evidence or tool actions. No external tools.'},
       ...history.reversed.take(4).toList().reversed.map((e)=>{'role':e['role'],'content':e['content']!.length>600?e['content']!.substring(0,600):e['content']}),
-      {'role':'user','content':q}
-    ]});
+      {'role':'user','content':q},
+    ];
+    if(chosen.provider==PhoneProvider.ollama){
+      // Check model metadata again before sending any conversation.
+      final info=await _json(chosen.provider,'/api/show',{'model':chosen.id},const Duration(seconds:8));
+      if(remote(info))throw StateError('Cloud or remote model rejected.');
+      final capabilities=info['capabilities'];
+      if(capabilities is List&&!capabilities.contains('completion'))throw StateError('Selected model does not support chat.');
+      return _request(chosen.provider,'/api/chat',{'model':chosen.id,'messages':messages,'stream':true,
+        'keep_alive':'2m','options':{'num_ctx':2048,'num_predict':384,'temperature':0.3}},(res)async{
+        final out=StringBuffer();var size=0;var done=false;
+        // Bound input before line splitting; never expose hidden thinking tokens.
+        final lines=res.timeout(const Duration(seconds:90)).map((bytes){
+          size+=bytes.length;if(size>1000000)throw const FormatException('Local response too large.');return bytes;
+        }).transform(utf8.decoder).transform(const LineSplitter());
+        await for(final line in lines){
+          if(line.trim().isEmpty)continue;
+          final value=jsonDecode(line) as Map<String,dynamic>;
+          if(value['error']!=null)throw StateError('Local inference failed.');
+          final delta=value['message']?['content'];
+          if(delta is String&&delta.isNotEmpty){out.write(delta);onDelta?.call(delta);}
+          if(value['done']==true){done=true;break;}
+        }
+        if(!done||out.toString().trim().isEmpty)throw StateError('Local inference did not complete.');
+        return out.toString();
+      });
+    }
+    final data=await _json(chosen.provider,'/v1/chat/completions',{'model':chosen.id,'stream':false,'max_tokens':384,'temperature':0.3,'messages':messages});
     final answer=data['choices']?[0]?['message']?['content'];
     if(answer is! String||answer.trim().isEmpty)throw StateError('Local runtime returned no text.');
     return answer;
   }
 }
-

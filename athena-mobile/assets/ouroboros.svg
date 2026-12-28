@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="auroraInk" gradientUnits="userSpaceOnUse" x1="13" y1="110" x2="109" y2="15"><stop stop-color="#00b6a2"/><stop offset=".23" stop-color="#0bc9d9"/><stop offset=".48" stop-color="#0084fd"/><stop offset=".71" stop-color="#5655e6"/><stop offset=".87" stop-color="#a068ed"/><stop offset="1" stop-color="#e6a3e8"/></linearGradient>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><title>Athena</title><defs><linearGradient id="auroraInk" gradientUnits="userSpaceOnUse" x1="13" y1="110" x2="109" y2="15"><stop stop-color="#00b6a2"/><stop offset=".23" stop-color="#0bc9d9"/><stop offset=".48" stop-color="#0084fd"/><stop offset=".71" stop-color="#5655e6"/><stop offset=".87" stop-color="#a068ed"/><stop offset="1" stop-color="#e6a3e8"/></linearGradient>
 <linearGradient id="auroraLit" x1="0" x2="1" y1="0" y2=".6"><stop stop-color="#f8ffff" stop-opacity=".85"/><stop offset=".23" stop-color="#dbfff6" stop-opacity=".2"/><stop offset=".6" stop-color="#e2deff" stop-opacity=".45"/><stop offset="1" stop-color="#e8efff" stop-opacity=".05"/></linearGradient>
 <linearGradient id="auroraSilk" x1=".15" y1=".9" x2=".95" y2=".22"><stop stop-color="#18e0bd"/><stop offset=".47" stop-color="#67e9ff"/><stop offset=".78" stop-color="#8982ff"/><stop offset="1" stop-color="#f8daff"/></linearGradient>
 </defs>
@@ -14,3 +14,4 @@
  <path d="M95 26Q98 25 99 29Q96 29 95 26" fill="#21294b"/><circle cx="97" cy="26.8" r=".7" fill="#fff"/>
  <path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8" d="M17 37Q21 39 26 38M15 42Q19 45 24 44M14 48Q18 51 23 50M13 54Q17 57 22 55M13 60Q18 64 22 61M14 67Q18 70 23 67M16 73Q20 76 25 73M19 79Q24 82 28 78M23 85Q28 87 32 83M28 90Q33 92 36 87M34 95Q39 96 41 91M41 99Q46 99 47 94M49 102Q53 101 53 96M57 103Q61 102 60 97"/>
 </svg>
+
