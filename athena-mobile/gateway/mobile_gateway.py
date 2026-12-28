@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Athena Mobile gateway. Explicit TLS on one private VPN interface only."""
-import argparse, base64, contextlib, getpass, hashlib, hmac, importlib.util, ipaddress, json, os, re, secrets, sqlite3, ssl, subprocess, threading, time, uuid, tempfile
+import argparse, base64, contextlib, getpass, hashlib, hmac, importlib.util, ipaddress, json, os, re, secrets, sqlite3, ssl, subprocess, threading, time, uuid, tempfile, socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from http.client import HTTPException
@@ -49,17 +49,81 @@ class Gateway:
         self.profile=profile;self.share_memory=False;self.allow_media=allow_media;self.media_lock=threading.Lock();self.host=host;self.port=port;self.desktop_port=desktop_port;self.grants=tuple(grants);self.models=model_gateway or core.ModelGateway()
         self.code=secrets.token_urlsafe(24);self.until=time.monotonic()+300
         self.lock=threading.Lock();self.inference=threading.Lock()
-        self.attempts=0
+        self.attempts=0;self.pending=None;self.short_used=False;self.discovery=None;self.fingerprint=''
+    def short_begin(self,body):
+        commit=body.get('commit','')
+        if set(body)!={'commit'} or not isinstance(commit,str) or not re.fullmatch('[a-f0-9]{64}',commit):raise ValueError()
+        with self.lock:
+            if self.short_used or not self.code or time.monotonic()>self.until:raise PermissionError('Start a fresh pairing on Mac.')
+            self.short_used=True
+            self.pending=dict(commit=commit,id=secrets.token_hex(24),server=secrets.token_hex(32),until=time.monotonic()+120,code='',approved=False)
+            return {k:self.pending[k] for k in ('id','server')}
+    def short_reveal(self,body):
+        nonce=body.get('nonce','');rid=body.get('id','')
+        if set(body)!={'nonce','id'} or not isinstance(nonce,str) or not re.fullmatch('[a-f0-9]{64}',nonce):raise ValueError()
+        with self.lock:
+            p=self.pending
+            if not p or p['id']!=rid or p['code'] or time.monotonic()>p['until'] or not hmac.compare_digest(hashlib.sha256(nonce.encode()).hexdigest(),p['commit']):raise PermissionError('Pairing verification failed. Restart on Mac.')
+            digest=hashlib.sha256(('athena-pair-v2:'+self.fingerprint+':'+nonce+':'+p['server']).encode()).digest()
+            p['code']=base64.b32encode(digest).decode()[:5]
+            return {'ready':True}
+    def short_status(self):
+        with self.lock:
+            p=self.pending
+            if not p or time.monotonic()>p['until']:return {'verification':'','approved':False}
+            return {'verification':p['code'],'approved':p['approved']}
+    def short_decide(self,approve):
+        with self.lock:
+            p=self.pending
+            if not p or not p['code'] or time.monotonic()>p['until']:raise PermissionError('No active verification request.')
+            if approve:p['approved']=True
+            else:self.pending=None
+            return {'approved':approve}
+    def short_finish(self,body):
+        if set(body)!={'id'}:raise ValueError()
+        with self.lock:
+            p=self.pending
+            if not p or p['id']!=body['id'] or time.monotonic()>p['until']:raise PermissionError('Pairing expired or declined.')
+            if not p['approved']:return {'waiting':True}
+            self.pending=None;self.code=''
+            return self.issue_device()
+    def issue_device(self):
+        name='mobile-'+uuid.uuid4().hex[:16]
+        token=self.policy.create(name,'member')
+        for collection in self.grants:self.policy.grant(name,collection)
+        return {'device':name,'token':token}
+    def start_discovery(self,fingerprint):
+        self.fingerprint=fingerprint
+        if self.discovery:return
+        sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        try:sock.bind(('',18444));sock.settimeout(1)
+        except OSError:sock.close();return
+        self.discovery=sock
+        def listen():
+            try:
+                while self.discovery is sock:
+                    try:data,addr=sock.recvfrom(128)
+                    except socket.timeout:continue
+                    except OSError:break
+                    try:private_address(addr[0],True)
+                    except ValueError:continue
+                    if time.monotonic()>self.until or not self.code or not re.fullmatch(b'ATHENA_DISCOVER_V2:[a-f0-9]{32}',data):continue
+                    response=json.dumps({'nonce':data.decode().split(':')[1],'url':f'https://{self.host}:{self.port}','fingerprint':self.fingerprint}).encode()
+                    try:sock.sendto(response,addr)
+                    except OSError:pass
+            finally:sock.close()
+        threading.Thread(target=listen,daemon=True).start()
+    def stop_discovery(self):
+        sock=self.discovery;self.discovery=None
+        if sock:sock.close()
     def pair(self,body):
         if set(body)!={'code'} or not isinstance(body['code'],str):raise ValueError('Invalid pairing request.')
         with self.lock:
             self.attempts+=1
             if self.attempts>12 or time.monotonic()>self.until or not self.code or not hmac.compare_digest(self.code,body['code']):raise PermissionError('Pairing code expired or invalid.')
             self.code=''
-            name='mobile-'+uuid.uuid4().hex[:16]
-            token=self.policy.create(name,'member')
-            for collection in self.grants:self.policy.grant(name,collection)
-            return {'device':name,'token':token}
+            self.pending=None
+            return self.issue_device()
     def principal(self,token):
         p=self.policy.authenticate(token)
         if not p or not p['name'].startswith('mobile-') or p['role']!='member':raise PermissionError('Pair or reconnect this device.')
@@ -286,6 +350,9 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(raw)
             if not isinstance(body,dict):raise ValueError('Invalid request.')
             if self.path=='/v1/pair':return self.reply(200,g.pair(body))
+            if self.path=='/v1/pair-begin':return self.reply(200,g.short_begin(body))
+            if self.path=='/v1/pair-reveal':return self.reply(200,g.short_reveal(body))
+            if self.path=='/v1/pair-finish':return self.reply(200,g.short_finish(body))
             header=self.headers.get('Authorization','')
             if not header.startswith('Bearer '):raise PermissionError('Pair this device.')
             token=header[7:];p=g.principal(token)
@@ -331,7 +398,7 @@ def pairing_code(details):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--bind',required=False);parser.add_argument('--port',type=int,default=18443)
-    parser.add_argument('--desktop-port',type=int,default=18743);parser.add_argument('--core',type=Path,default=(ROOT/'Athena.v12.3.py' if (ROOT/'Athena.v12.3.py').is_file() else ROOT/'Athena.v12.2.py' if (ROOT/'Athena.v12.2.py').is_file() else ROOT/'Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else ROOT/'Athena.v12.py'))
+    parser.add_argument('--desktop-port',type=int,default=18743);parser.add_argument('--core',type=Path,default=(ROOT/'Athena.v12.4.py' if (ROOT/'Athena.v12.4.py').is_file() else ROOT/'Athena.v12.3.py' if (ROOT/'Athena.v12.3.py').is_file() else ROOT/'Athena.v12.2.py' if (ROOT/'Athena.v12.2.py').is_file() else ROOT/'Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else ROOT/'Athena.v12.py'))
     parser.add_argument('--copy-pairing',action='store_true',help='Copy private connection code on macOS');parser.add_argument('--qr',action='store_true',help='Display QR if local qrcode package is installed')
     parser.add_argument('--profile',type=Path);parser.add_argument('--grant',action='append',default=[])
     parser.add_argument('--allow-media',action='store_true',help='Opt in to mobile local ComfyUI renders');parser.add_argument('--allow-private-lan',action='store_true');parser.add_argument('--revoke')

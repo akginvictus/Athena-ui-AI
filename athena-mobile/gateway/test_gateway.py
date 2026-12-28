@@ -14,7 +14,7 @@ class Fake:
 
 class Tests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v12.3.py')
+    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v12.4.py')
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
@@ -89,6 +89,32 @@ class Tests(unittest.TestCase):
         self.assertTrue(code.startswith('athena-pair:'))
         payload=code[12:]
         self.assertEqual(json.loads(base64.urlsafe_b64decode(payload+'='*(-len(payload)%4))),details)
+    def test_short_pair_commitment_approval_and_single_use(self):
+        import hashlib,base64
+        g=self.g;g.code='fresh';g.fingerprint='a'*64
+        nonce='b'*64
+        r=g.short_begin({'commit':hashlib.sha256(nonce.encode()).hexdigest()})
+        with self.assertRaises(PermissionError):g.short_begin({'commit':'c'*64})
+        with self.assertRaises(PermissionError):g.short_reveal({'id':r['id'],'nonce':'d'*64})
+        g.short_reveal({'id':r['id'],'nonce':nonce})
+        expected=base64.b32encode(hashlib.sha256(('athena-pair-v2:'+g.fingerprint+':'+nonce+':'+r['server']).encode()).digest()).decode()[:5]
+        self.assertEqual(g.short_status()['verification'],expected)
+        self.assertEqual(g.short_finish({'id':r['id']}),{'waiting':True})
+        g.short_decide(True);token=g.short_finish({'id':r['id']})['token'];self.assertTrue(g.principal(token))
+        with self.assertRaises(PermissionError):g.short_finish({'id':r['id']})
+    def test_keyless_search_fallback_and_no_key(self):
+        import json
+        calls=[]
+        def fetch(url,headers=None):
+            calls.append((url,headers))
+            if 'duckduckgo' in url:return '<html>Blocked</html>'
+            return json.dumps({'query':{'search':[{'title':'Athena','snippet':'Greek mythology'}]}})
+        label,rows=self.core.public_search('Athena',fetch=fetch)
+        self.assertIn('Wikipedia fallback',label);self.assertEqual(rows[0]['title'],'Athena')
+        self.assertEqual(len(calls),2);self.assertTrue(all(h is None for _,h in calls))
+    def test_keyless_html(self):
+        label,rows=self.core.public_search('x',fetch=lambda url:'<a class="result__a" href="https://example.org">Example</a><a class="result__snippet">Evidence</a>')
+        self.assertIn('DuckDuckGo',label);self.assertEqual(rows[0]['content'],'Evidence')
     def test_qr_matrix(self):
         matrix=m.qr_matrix(m.pairing_code({'url':'https://100.64.1.2:18443','fingerprint':'a'*64,'code':'x'*32}))
         self.assertTrue(21<=len(matrix)<=177)
@@ -137,6 +163,21 @@ class Tests(unittest.TestCase):
             self.assertEqual(ask({'Origin':'https://example.test'}),403)
             self.assertEqual(ask({'Host':'evil.test'}),403)
             self.assertEqual(ask({'Authorization':'Bearer wrong'}),401)
+            import json,hashlib
+            self.g.code='fresh';self.g.fingerprint=fp
+            def pair(route,data):
+                conn=http.client.HTTPSConnection('127.0.0.1',self.g.port,context=client,timeout=4)
+                try:
+                    conn.request('POST',route,json.dumps(data),{'Content-Type':'application/json'})
+                    res=conn.getresponse();body=json.loads(res.read());self.assertEqual(res.status,200);return body
+                finally:conn.close()
+            nonce='b'*64
+            started=pair('/v1/pair-begin',{'commit':hashlib.sha256(nonce.encode()).hexdigest()})
+            rid=started['id']
+            pair('/v1/pair-reveal',{'id':rid,'nonce':nonce})
+            self.assertEqual(pair('/v1/pair-finish',{'id':rid}),{'waiting':True})
+            self.g.short_decide(True)
+            self.assertTrue(self.g.principal(pair('/v1/pair-finish',{'id':rid})['token']))
         finally:server.shutdown();server.server_close();thread.join()
 if __name__=='__main__':unittest.main()
 

@@ -257,24 +257,24 @@ class _WorkspaceState extends State<Workspace> {
   }
   Future<void> configureWeb()async{
     String key='';
-    final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Public web search'),content:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Optional Brave Search API key. Only the exact approved query goes to Brave; charges may apply.'),TextFormField(obscureText:true,onChanged:(v)=>key=v.trim(),decoration:const InputDecoration(labelText:'API key'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(ctx,''),child:const Text('Remove key')),FilledButton(onPressed:()=>Navigator.pop(ctx,key),child:const Text('Save'))]));
+    final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Public web search'),content:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Normal search works without a key. An optional Brave key selects Brave instead; remove it to return to Normal. Only approved queries are sent.'),TextFormField(obscureText:true,onChanged:(v)=>key=v.trim(),decoration:const InputDecoration(labelText:'API key'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(ctx,''),child:const Text('Remove key')),FilledButton(onPressed:()=>Navigator.pop(ctx,key),child:const Text('Save'))]));
     if(value==null||!mounted)return;
-    try{await native.invokeMethod('storeWebKey',value);toast(value.isEmpty?'Web key removed':'Web search configured');}catch(_){toast('Could not securely save the search key.');}
+    try{await native.invokeMethod('storeWebKey',value);toast(value.isEmpty?'Normal search enabled':'Brave search enabled');}catch(_){toast('Could not securely save the search key.');}
   }
   Future<void> searchPublic(String q)async{
     if(busy||paused)return;
     String key;
     try{key=await native.invokeMethod<String>('loadWebKey')??'';}catch(_){toast('Search key unavailable.');return;}
     if(!mounted)return;
-    if(key.isEmpty){await configureWeb();return;}
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Search the public web?'),content:SingleChildScrollView(child:Text('Only this query is sent to Brave Search. No memory, attached documents or chat history.\n\n$q')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Search'))]));
-    if(ok!=true||!mounted||paused)return;
+
+    final provider=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Search the public web?'),content:SingleChildScrollView(child:Text('Only this query is sent to the chosen provider. No memory, attached documents or chat history.\n\n$q')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),if(key.isNotEmpty)TextButton(onPressed:()=>Navigator.pop(ctx,'brave'),child:const Text('Brave')),FilledButton(onPressed:()=>Navigator.pop(ctx,'normal'),child:const Text('Normal search'))]));
+    if(provider==null||!mounted||paused)return;
     final ticket=++generation;final turn=<String,dynamic>{'role':'user','content':q,'local':true};
     setState((){busy=true;messages.add(turn);input.clear();partial='Searching the public web…';});bottom();
     try{
-      final result=await PublicSearch.search(q,key);
+      final result=await PublicSearch.search(q,provider=='brave'?key:'');
       if(!mounted||ticket!=generation)return;
-      setState(()=>messages.add({'role':'assistant','content':result,'local':true,'web':true,'webQuestion':q,'warning':'Brave Search · public result snippets, not verified claims'}));await persist();
+      setState(()=>messages.add({'role':'assistant','content':result,'local':true,'web':true,'webQuestion':q,'warning':'Public search · snippets, not verified claims'}));await persist();
     }catch(e){if(mounted&&ticket==generation){setState((){messages.remove(turn);input.text=q;});toast(e is StateError?e.message.toString():'Web search unavailable. Check internet access.');}}
     finally{if(mounted&&ticket==generation){setState((){busy=false;partial='';});bottom();}}
   }
@@ -420,17 +420,37 @@ class _WorkspaceState extends State<Workspace> {
     if(mounted&&ticket==generation)setState(()=>phoneConfirmed=true);
     return answer;
   }
+  Future<void> findMac()async{
+    if(connecting||paused)return;
+    setState(()=>connecting=true);
+    try{
+      final candidate=await Gateway.discover();
+      if(!mounted)return;
+      final challenge=await candidate.shortBegin();
+      if(!mounted)return;
+      final proceed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Compare the code'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text(challenge['code']!,style:Theme.of(ctx).textTheme.displaySmall),const SizedBox(height:12),const Text('Check that the Mac shows exactly this code. Approve on the Mac, then tap Connect here. Never approve a different code.')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Connect'))]));
+      if(proceed!=true||!mounted)return;
+      bool done=false;
+      for(var i=0;i<15&&mounted;i++){if(await candidate.shortFinish(challenge['id']!)){done=true;break;}await Future<void>.delayed(const Duration(seconds:1));}
+      if(!done)throw StateError('Mac approval not received. Restart pairing and compare the codes.');
+      if(!mounted)return;
+      setState((){gateway=candidate;paused=false;page=0;});await reconnect();
+    }catch(e){if(mounted)toast(e is StateError?e.message.toString():'No Mac found. Keep both devices on the same trusted Wi-Fi, enable Pair phone on Wi-Fi on Mac, or use the QR fallback.');}
+    finally{if(mounted)setState(()=>connecting=false);}
+  }
   Future<void> pairingSheet() async{
     if(connecting||paused)return;
     final action=await showModalBottomSheet<String>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:EdgeInsets.fromLTRB(24,0,24,24+MediaQuery.viewInsetsOf(ctx).bottom),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text('Connect your Mac',style:Theme.of(ctx).textTheme.headlineSmall),
       const SizedBox(height:8),const Text('Generate a fresh code on Mac. For home Wi-Fi, enable Allow private LAN; for remote access use your private VPN.'),
-      const SizedBox(height:16),FilledButton.icon(onPressed:()=>Navigator.pop(ctx,'scan'),icon:const Icon(Icons.qr_code_scanner),label:const Text('Scan QR code')),
+      const SizedBox(height:16),FilledButton.icon(onPressed:()=>Navigator.pop(ctx,'find'),icon:const Icon(Icons.wifi),label:const Text('Find my Mac')),
+      OutlinedButton.icon(onPressed:()=>Navigator.pop(ctx,'scan'),icon:const Icon(Icons.qr_code_scanner),label:const Text('Scan QR code')),
       OutlinedButton.icon(onPressed:()=>Navigator.pop(ctx,'paste'),icon:const Icon(Icons.content_paste),label:const Text('Paste connection code')),
       ExpansionTile(title:const Text('Enter code manually'),children:[TextField(controller:pair,maxLines:2,decoration:const InputDecoration(hintText:'Connection code')),TextButton(onPressed:()=>Navigator.pop(ctx,'manual'),child:const Text('Continue'))]),
     ]))));
     if(action==null||!mounted)return;
     try{
+      if(action=='find'){await findMac();return;}
       if(action=='scan'){final code=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>const PairScanner()));if(code==null||!mounted)return;pair.text=code;}
       if(action=='paste'){final data=await Clipboard.getData(Clipboard.kTextPlain);if(!mounted)return;pair.text=data?.text??'';}
       await confirmPair();
@@ -525,7 +545,7 @@ class _WorkspaceState extends State<Workspace> {
     ListTile(title:const Text('Gemini Nano'),subtitle:Text(nanoState),trailing:const Icon(Icons.chevron_right),onTap:busy||paused||checkingNano?null:checkNano),
     SwitchListTile(value:save,onChanged:busy?null:(v)async{if(messages.isNotEmpty){final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Start a new chat?'),content:const Text('The current unsaved conversation will not be carried over.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Continue'))]));if(ok!=true||!mounted)return;}setState((){save=v;session=chatId();messages=[];});},title:const Text('Save chats on Mac'),subtitle:const Text('New chats only · off by default')),
     SwitchListTile(value:phoneFallback,onChanged:busy?null:(v)=>setState(()=>phoneFallback=v),title:const Text('Offline fallback'),subtitle:const Text('Only unsaved general chats; requires local phone model')),
-    ListTile(title:const Text('Public web search'),subtitle:const Text('Optional · Brave API key · explicit approval'),onTap:busy?null:configureWeb),
+    ListTile(title:const Text('Public web search'),subtitle:const Text('Normal · no key required · optional Brave'),onTap:busy?null:configureWeb),
     ListTile(title:const Text('Personal memory'),subtitle:const Text('Private on this phone'),onTap:busy?null:editMemory),
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),

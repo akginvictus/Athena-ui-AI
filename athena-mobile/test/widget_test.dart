@@ -24,6 +24,11 @@ void main(){
     final result=PublicSearch.format({'web':{'results':[{'url':'https://example.org','title':'Example','description':'Update'},{'url':'file:///secret','title':'Forbidden'}]}});
     expect(result,contains('https://example.org'));expect(result,isNot(contains('Forbidden')));
   });
+  test('keyless HTML sources and deterministic verification code',(){
+    final rows=PublicSearch.normalRows('<div><div><div><a class="result__a" href="https://example.org">Example</a></div></div><a class="result__snippet">Evidence</a></div>');
+    expect(rows.single['url'],'https://example.org');
+    expect(Gateway.verification(List.filled(64,'a').join(),List.filled(64,'b').join(),List.filled(64,'c').join()),'MIMJZ');
+  });
   for(final size in [const Size(320,800),const Size(393,900),const Size(720,840),const Size(840,720)]){
     testWidgets('adaptive workspace $size',(tester)async{
       tester.view.devicePixelRatio=1;tester.view.physicalSize=size;
