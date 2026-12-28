@@ -181,14 +181,14 @@ class _WorkspaceState extends State<Workspace> {
   }
   Future<void> addAttachment()async{
     if(busy||paused)return;
-    final action=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      const Padding(padding:EdgeInsets.all(12),child:Text('Analyse on your paired Mac')),
+    final action=await showModalBottomSheet<String>(context:context,showDragHandle:true,isScrollControlled:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Padding(padding:EdgeInsets.all(12),child:Text('Add to conversation')),
       ListTile(leading:const Icon(Icons.insert_drive_file_outlined),title:const Text('Choose document'),subtitle:const Text('PDF up to 1,000 pages · max 64 MiB'),onTap:()=>Navigator.pop(ctx,'file')),
       ListTile(leading:const Icon(Icons.camera_alt_outlined),title:const Text('Take photo'),onTap:()=>Navigator.pop(ctx,'camera')),
       ListTile(leading:const Icon(Icons.image_outlined),title:const Text('Choose photo'),onTap:()=>Navigator.pop(ctx,'photo')),
       ListTile(leading:const Icon(Icons.video_library_outlined),title:const Text('Video'),onTap:()=>Navigator.pop(ctx,'video')),
       ListTile(leading:const Icon(Icons.audio_file_outlined),title:const Text('Audio'),onTap:()=>Navigator.pop(ctx,'audio')),
-    ])));
+    ]))));
     if(action==null||!mounted)return;
     try{
       XFile? file;
