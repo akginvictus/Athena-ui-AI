@@ -1,4 +1,4 @@
-import importlib.util, pathlib, tempfile, unittest, ssl, threading, json, http.client
+import base64, importlib.util, pathlib, tempfile, unittest, ssl, threading, json, http.client
 from unittest.mock import patch
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('mobile_gateway',pathlib.Path(__file__).with_name('mobile_gateway.py'))
@@ -44,6 +44,33 @@ class Tests(unittest.TestCase):
             result=self.g.chat(self.p,self.token,{'question':'question','chat':'c'*32,'mode':'knowledge','save':False})
             search.assert_called_once_with(self.token,18743,'question',4)
             self.assertIn('No evidence',result['answer'])
+    def test_pairing_code_roundtrip(self):
+        details={'url':'https://100.64.1.2:18443','fingerprint':'a'*64,'code':'private-test'}
+        code=m.pairing_code(details)
+        self.assertTrue(code.startswith('athena-pair:'))
+        payload=code[12:]
+        self.assertEqual(json.loads(base64.urlsafe_b64decode(payload+'='*(-len(payload)%4))),details)
+    def test_knowledge_withholds_invalid_synthesis(self):
+        src={'id':'K1','file':'Zeus.txt','location':'line 1','text':'Project Zeus has a budget of 950000 euros.'}
+        with patch.object(self.core,'mcp_search',return_value={'sources':[src]}):
+            r=self.g.chat(self.p,self.token,{'question':'What is the budget?','chat':'c'*32,'mode':'knowledge'})
+        self.assertIn('could not establish',r['answer'])
+        self.assertNotIn('Local response',r['answer'])
+    def test_knowledge_citation_checks(self):
+        src={'id':'K1','file':'Zeus.txt','location':'line 1','text':'Project Zeus has a budget of 950000 euros.'}
+        with patch.object(self.core,'mcp_search',return_value={'sources':[src]}),patch.object(self.g.models,'complete',return_value='The budget is 950000 euros [K1].'):
+            r=self.g.chat(self.p,self.token,{'question':'What is the budget?','chat':'d'*32,'mode':'knowledge'})
+        self.assertIn('950000',r['answer'])
+        self.assertIn('heuristic checks passed',r['warning'])
+    def test_council_explicit_knowledge_scope(self):
+        src={'id':'K1','file':'Zeus.txt','location':'line 1','text':'Project Zeus'}
+        fake={'answers':[{'model':'qwen:local','text':'Draft'}],'final':'Draft','warning':''}
+        with patch.object(self.g,'local_models',return_value=['qwen:local','gemma:local']),patch.object(self.core,'mcp_search',return_value={'sources':[src]}) as search,patch.object(self.core,'local_council',return_value=fake) as council:
+            body={'question':'Zeus?','chat':'d'*32,'mode':'compare','models':['qwen:local','gemma:local']}
+            self.g.chat(self.p,self.token,body);search.assert_not_called()
+            self.g.chat(self.p,self.token,{**body,'council_knowledge':True})
+            search.assert_called_once_with(self.token,18743,'Zeus?',4)
+            self.assertEqual(council.call_args.kwargs['evidence'],[src])
     def test_tls_host_and_origin(self):
         profile=pathlib.Path(self.temp.name)
         cert,key,fp=m.cert_material(profile,'100.64.1.2')
@@ -64,3 +91,4 @@ class Tests(unittest.TestCase):
             self.assertEqual(ask({'Authorization':'Bearer wrong'}),401)
         finally:server.shutdown();server.server_close();thread.join()
 if __name__=='__main__':unittest.main()
+
