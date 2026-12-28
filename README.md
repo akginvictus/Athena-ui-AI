@@ -1,24 +1,24 @@
 <p align="center"><img src="docs/athena.svg" width="86" alt="Athena logo"></p>
-<h1 align="center">Athena v12.3 — testing build</h1>
+<h1 align="center">Athena v12.4 — testing build</h1>
 <p align="center">Private AI for Mac and Android · Local intelligence · Connected knowledge</p>
 
 | Platform | Download / setup | Status |
 | --- | --- | --- |
-| macOS | [Athena.v12.3.py](Athena.v12.3.py) · [Native desktop upgrade](athena12/install-v12.3-mac.sh) · [Release guide](athena12/V12.3.md) | Regression tested |
-| Android | [Mobile 0.6 APK ZIP](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52331704422/artifacts/18066340849) | Debug-signed; CI tested, physical device validation pending |
+| macOS | [Athena.v12.4.py](Athena.v12.4.py) · [Native desktop upgrade](athena12/install-v12.4-mac.sh) · [Release guide](athena12/V12.4.md) | Regression tested |
+| Android | [Mobile 0.7 APK ZIP](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52337147445/artifacts/18067871878) | Debug-signed; CI tested, physical device validation pending |
 
-[Source](athena-mobile/) · [Build verification](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52331704422) · [Pinned commit](https://github.com/akginvictus/Athena-ui-AI/commit/1bb45900a89aa4b6edc242ea5186addbf522c31b)
+[Source](athena-mobile/) · [Build verification](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52337147445) · [Pinned commit](https://github.com/akginvictus/Athena-ui-AI/commit/bb264e4383d9ea43303d3717488a4fb3b3f5b3de)
 
 Mac: quit Athena and run:
 
 ```bash
-PIN="1bb45900a89aa4b6edc242ea5186addbf522c31b"
-curl -fL "https://raw.githubusercontent.com/akginvictus/Athena-ui-AI/$PIN/athena12/install-v12.3-mac.sh" -o /tmp/install-athena.sh && bash /tmp/install-athena.sh "$PIN"
+PIN="bb264e4383d9ea43303d3717488a4fb3b3f5b3de"
+curl -fL "https://raw.githubusercontent.com/akginvictus/Athena-ui-AI/$PIN/athena12/install-v12.4-mac.sh" -o /tmp/install-athena.sh && bash /tmp/install-athena.sh "$PIN"
 ```
 
-Android: extract Athena.Mobile.apk from the build ZIP. On Mac Settings → Data → Connect mobile devices: use private VPN or trusted LAN with explicit LAN checkbox. Both devices must be on the same network or private VPN. Android Settings → Public web search accepts optional Brave API key; choose Web search mode and approve each query. Daily review is a repeating reminder. Phone models are installed separately. No automatic external data transfer.
+Android: extract Athena.Mobile.apk from the build ZIP. On Mac Settings → Data → Connect mobile devices: leave address blank, choose Pair phone on Wi-Fi. On phone choose Find my Mac, compare verification codes, approve on Mac, then Connect on phone. Same trusted Wi-Fi required for discovery. Explicit Normal public search requires no key; optional Brave remains available. Only confirmed queries leave the device.
 
-**Tests:** 107 desktop, 16 gateway, 12 Flutter (including reminder submission at four widths), 50/50 synthetic retrieval checks. APK compiled; 61 nonfatal analyzer issues. Physical Fold7, actual alarm delivery, live search and Mac QR camera pairing still unverified. Debug signing may prevent upgrades. Do not uninstall without backing up data. This is not a production-certified release.
+**Tests:** 107 desktop, 19 gateway, 50/50 synthetic retrieval checks, Flutter tests passed, APK compiled; 72 nonfatal analyzer issues. Physical Fold7, actual alarm delivery, live search and LAN discovery still unverified. Debug signing may prevent upgrades. Do not uninstall without backing up data. This is not a production-certified release.
 
 ---
 
