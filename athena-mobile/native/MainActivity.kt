@@ -1,0 +1,152 @@
+package com.akgadvisory.athena_mobile
+
+import android.Manifest
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import java.util.Calendar
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+object Vault {
+    private const val ALIAS = "athena_mobile_v1"
+    @Synchronized private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+    }
+    fun get(c: Context, name: String): String? {
+        val raw = c.getSharedPreferences("athena_vault", Context.MODE_PRIVATE).getString(name, null) ?: return null
+        val data = Base64.decode(raw, Base64.NO_WRAP)
+        require(data.size > 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0,12)))
+        cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
+        return String(cipher.doFinal(data.copyOfRange(12,data.size)), Charsets.UTF_8)
+    }
+    fun put(c: Context, name: String, text: String?) {
+        val editor = c.getSharedPreferences("athena_vault", Context.MODE_PRIVATE).edit()
+        if (text == null) editor.remove(name) else {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE,key())
+            cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
+            editor.putString(name,Base64.encodeToString(cipher.iv+cipher.doFinal(text.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
+        }
+        check(editor.commit())
+    }
+}
+object Tasks {
+    const val CHANNEL="athena_reminders"
+    private const val STORE="tasks"
+    @Synchronized fun list(c:Context): JSONArray = JSONArray(Vault.get(c,STORE) ?: "[]")
+    private fun pending(c:Context,id:String): PendingIntent {
+        val intent=Intent(c,ReminderReceiver::class.java).apply { action="com.akgadvisory.athena.REMIND";data=Uri.parse("athena://reminder/$id");putExtra("id",id) }
+        return PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+    fun exactAllowed(c:Context):Boolean = Build.VERSION.SDK_INT<31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+    fun notificationsAllowed(c:Context):Boolean = c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && (Build.VERSION.SDK_INT<33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)
+    private fun arm(c:Context,t:JSONObject):Boolean {
+        val mgr=c.getSystemService(AlarmManager::class.java); val p=pending(c,t.getString("id"))
+        val time=t.getLong("time").coerceAtLeast(System.currentTimeMillis()+250)
+        if(exactAllowed(c)) {
+            try { mgr.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,p); return true } catch(_:SecurityException) {}
+        }
+        mgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,p);return false
+    }
+    @Synchronized fun schedule(c:Context,id:String,title:String,time:Long,daily:Boolean):String {
+        require(id.matches(Regex("[a-f0-9]{32}")) && title.trim().isNotEmpty() && title.length<=200 && time>System.currentTimeMillis())
+        val old=list(c);require(old.length()<100)
+        val task=JSONObject().put("id",id).put("title",title).put("time",time).put("daily",daily).put("exact",false)
+        val next=JSONArray();for(i in 0 until old.length()){val t=old.getJSONObject(i);if(t.getString("id")!=id)next.put(t)}
+        next.put(task);Vault.put(c,STORE,next.toString())
+        val exact=try { arm(c,task) } catch(e:Exception) { delete(c,id);throw e }
+        task.put("exact",exact);Vault.put(c,STORE,next.toString())
+        return if(!notificationsAllowed(c)) "Saved. Enable notifications to receive reminders." else if(exact) "Reminder scheduled" else "Reminder saved (approximate). Enable exact alarms for precise timing."
+    }
+    @Synchronized fun delete(c:Context,id:String) {
+        val old=list(c);val next=JSONArray()
+        for(i in 0 until old.length()){val t=old.getJSONObject(i);if(t.getString("id")!=id)next.put(t)}
+        Vault.put(c,STORE,next.toString());c.getSystemService(AlarmManager::class.java).cancel(pending(c,id))
+    }
+    @Synchronized fun reschedule(c:Context) {
+        val old=list(c)
+        for(i in 0 until old.length()){val t=old.getJSONObject(i);t.put("exact",arm(c,t))}
+        Vault.put(c,STORE,old.toString())
+    }
+    @Synchronized fun fire(c:Context,id:String) {
+        val old=list(c);val next=JSONArray();var found:JSONObject?=null
+        for(i in 0 until old.length()){val t=old.getJSONObject(i);if(t.getString("id")==id)found=t else next.put(t)}
+        val task=found ?: return
+        if(task.getLong("time")>System.currentTimeMillis()+1000) {arm(c,task);return}
+        if(task.getBoolean("daily")){
+            val cal=Calendar.getInstance().apply{timeInMillis=task.getLong("time")}
+            do{cal.add(Calendar.DAY_OF_YEAR,1)}while(cal.timeInMillis<=System.currentTimeMillis())
+            task.put("time",cal.timeInMillis);task.put("exact",arm(c,task));next.put(task)
+        }
+        Vault.put(c,STORE,next.toString())
+        val mgr=c.getSystemService(NotificationManager::class.java)
+        mgr.createNotificationChannel(NotificationChannel(CHANNEL,"Athena reminders",NotificationManager.IMPORTANCE_HIGH))
+        if(!notificationsAllowed(c))return
+        val launch=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val public=Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Athena reminder").build()
+        val notice=Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Athena reminder").setContentText(task.getString("title")).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public).setContentIntent(launch).setAutoCancel(true).build()
+        mgr.notify(id,0,notice)
+    }
+}
+class ReminderReceiver: BroadcastReceiver() {
+    override fun onReceive(c:Context,intent:Intent) {
+        try {
+            when(intent.action){
+                "com.akgadvisory.athena.REMIND" -> intent.getStringExtra("id")?.let{ Tasks.fire(c,it) }
+                Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> Tasks.reschedule(c)
+            }
+        } catch (_:Exception) { /* unavailable credential storage: app refreshes alarms on launch */ }
+    }
+}
+class MainActivity: FlutterActivity() {
+    override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"athena/local").setMethodCallHandler { call,result ->
+            try{
+                when(call.method){
+                    "loadPair" -> result.success(Vault.get(this,"pair"))
+                    "storePair" -> {
+                        if(!getSystemService(KeyguardManager::class.java).isDeviceSecure) error("Set a device PIN or password before pairing.")
+                        Vault.put(this,"pair",call.arguments as String);result.success(null)
+                    }
+                    "clearPair" -> {Vault.put(this,"pair",null);result.success(null)}
+                    "tasks" -> result.success(Tasks.list(this).toString())
+                    "copy" -> {getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Athena",call.arguments as String));result.success(null)}
+                    "schedule" -> result.success(Tasks.schedule(this,call.argument<String>("id")!!,call.argument<String>("title")!!,call.argument<Number>("time")!!.toLong(),call.argument<Boolean>("daily")!!))
+                    "deleteTask" -> {Tasks.delete(this,call.arguments as String);result.success(null)}
+                    "notificationSettings" -> {
+                        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),200)
+                        else if(Build.VERSION.SDK_INT>=31&&!Tasks.exactAllowed(this))startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:$packageName")))
+                        else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }catch(e:Exception){result.error("ATHENA_LOCAL",e.message?:"Local action failed",null)}
+        }
+    }
+}

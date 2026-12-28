@@ -1,17 +1,38 @@
-<p align="center">
-  <img src="docs/athena.svg" width="86" height="86" alt="Athena logo">
-</p>
+<p align="center"><img src="docs/athena.svg" width="86" alt="Athena logo"></p>
+<h1 align="center">Athena v12</h1>
+<p align="center">Private AI for Mac and Android · Local intelligence · Connected knowledge</p>
 
-<h1 align="center">Athena 1.0.1</h1>
-<p align="center">A personal AI workspace for macOS, powered by your local Ollama model.</p>
-<p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#better-answers">Better answers</a> ·
-  <a href="#voice">Voice</a> ·
-  <a href="#web-sources">Web sources</a> ·
-  <a href="#image-and-video">Image and video</a> ·
-  <a href="docs/COMPARISON.md">Comparison with ChatGPT and Claude</a>
-</p>
+## Latest builds
+
+| Platform | Download / setup | Status |
+| --- | --- | --- |
+| macOS | [Athena.v12.py](Athena.v12.py) · [Native desktop upgrade](athena12/install-mac.sh) · [Release guide](athena12/README.md) | Tested release candidate |
+| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52175359780/artifacts/18001124688) · [Installation and pairing](athena-mobile/README.md) | Debug-signed pilot |
+
+[Complete Flutter source](athena-mobile/) · [Mobile UI](athena-mobile/lib/main.dart) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52175359780)
+
+### Start here
+
+**Mac:** install Python 3.11+ and Ollama with a local model. Run `python3 Athena.v12.py --self-test` then `python3 Athena.v12.py`. For an existing native Athena.app, follow the [upgrade script](athena12/install-mac.sh) after backing up local data.
+
+**Android:** sign in to GitHub if required, download the APK ZIP, extract Athena.Mobile.apk and install it. Follow the [mobile guide](athena-mobile/README.md) to pair over a private VPN. The Mac must be awake for desktop inference; phone-only reminders work independently. Optional local phone AI needs a separately installed compatible loopback model runtime and model weights.
+
+### What is included
+
+- General chat and scoped Live Knowledge, local model selection, evidence citations and multi-model Council.
+- Flutter interface with responsive phone/tablet navigation, original Athena branding, selectable Markdown and local reminders.
+- Private TLS pairing, device credentials and revocation; no cloud inference API. Remote access needs a private network connection.
+- Optional phone-only local inference provision. No bundled model runtime or weights.
+
+### Verification
+
+At [tested commit 81d47e4](https://github.com/akginvictus/Athena-ui-AI/commit/81d47e4e9beddfcd14051fb25641e7d39ccce6d9), CI completed successfully: 107 desktop tests run (1 skipped), 7 gateway tests, Flutter widget tests and Android APK compilation. Analyzer reported 24 informational style lints. Physical Fold7, actual model inference, macOS hardware and alarm delivery need device validation. The APK artifact is temporary (expires March 27, 2027); the pinned source remains available. No production certification or guaranteed inference time complexity is claimed.
+
+The legacy Mac release and detailed documentation below are retained for existing users. Their download links and commands refer to **1.0.1**, not v12.
+
+---
+
+## Legacy Athena 1.0.1 documentation
 
 Athena puts chat, voice, documents, writing and visual creation in one browser window on your Mac. Open a document, ask follow-up questions, edit the answer and save a draft. When you return, you can reopen the conversation and download the original file.
 

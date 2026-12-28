@@ -1,0 +1,26 @@
+name: Athena Next tests
+on:
+  push:
+    branches: [athena-2.0-next]
+  pull_request:
+    paths:
+      - 'Athena.v10.py'
+      - 'athena2/**'
+      - '.github/workflows/athena-next.yml'
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ['3.12', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python3 -m py_compile Athena.v10.py
+      - run: python3 Athena.v10.py --self-test
+      - run: python3 athena2/benchmark.py
+      - if: runner.os == 'macOS'
+        run: xcrun swiftc -typecheck athena2/native/KnowledgeConnect.swift
