@@ -30,7 +30,7 @@ assert(result.some(m=>m.content.includes('1998')),'BASELINE_NO_INFO_STOPS_HISTOR
 assert(result.some(m=>m.content.includes('ORION-729')));
 assert.equal(job.message.info.turns,3);
 """)
-    def test_oversize_followup_fails_visibly(self):
+    def test_oversize_followup_recovers_visibly(self):
         self.run_js("""
 const assert=require('node:assert/strict');
 const $=()=>({value:'thread'}),priorNotes=()=>({notes:[],matched:0,other:0}),webIntent=()=>null;
@@ -38,7 +38,10 @@ const $=()=>({value:'thread'}),priorNotes=()=>({notes:[],matched:0,other:0}),web
         extract('recentMessages','function qwenText')+"""
 const history=[{role:'user',content:'Explain'},{role:'assistant',content:'a'.repeat(20000),info:{}},{role:'user',content:'Summarise it'},{role:'assistant',content:''}];
 const job={item:{temporary:false},message:{}};
-assert.throws(()=>recentMessages(history,{name:'test',persona:'policy'},job,512,2048),/previous answer|earlier answer/i);
+const result=recentMessages(history,{name:'test',persona:'policy'},job,512,2048);
+assert(result.some(m=>m.content.includes('Earlier reply excerpt')));
+assert(job.message.info.compressedRecent);
+assert.equal(history[1].content.length,20000);
 """)
     def test_source_reference_reuses_real_saved_asset(self):
         self.run_js("""

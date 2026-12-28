@@ -20,6 +20,9 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerateContentRequest
+import com.google.mlkit.genai.prompt.ImagePart
+import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.common.FeatureStatus
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
@@ -156,8 +159,11 @@ class MainActivity: FlutterActivity() {
             startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"en-GB").putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true))
         }
     }
+    private var voiceEpoch=0
     private fun say(text:String,result:MethodChannel.Result){
+        val epoch=++voiceEpoch
         fun speak(){
+            if(epoch!=voiceEpoch){result.success(null);return}
             val engine=tts
             val voice=engine?.voices?.filter{it.locale.language=="en"&&it.locale.country=="GB"&&!it.isNetworkConnectionRequired}?.sortedByDescending{if(it.name.contains("female",true))1 else 0}?.firstOrNull()
             if(!ttsReady||engine==null||voice==null){result.error("VOICE","Install an offline English (United Kingdom) voice in Android text-to-speech settings.",null);return}
@@ -175,7 +181,7 @@ class MainActivity: FlutterActivity() {
         FeatureStatus.DOWNLOADING -> "downloading"
         else -> "unavailable"
     }
-    private fun nanoAction(action:String,prompt:String?,result:MethodChannel.Result){
+    private fun nanoAction(action:String,prompt:String?,result:MethodChannel.Result,imagePath:String?=null){
         if(nanoJob?.isActive==true){result.error("NANO_BUSY","Gemini Nano is busy.",null);return}
         nanoJob=nanoScope.launch{
             try{
@@ -187,11 +193,14 @@ class MainActivity: FlutterActivity() {
                             if(client.checkStatus()==FeatureStatus.DOWNLOADABLE)client.download().collect{}
                             nanoStatusValue(client.checkStatus())
                         }
-                        "nanoAnswer" -> {
+                        "nanoAnswer","nanoVision" -> {
                             val text=prompt ?: error("No prompt")
                             require(text.isNotBlank()&&text.length<=6000)
                             if(client.checkStatus()!=FeatureStatus.AVAILABLE)error("Gemini Nano model is not available.")
-                            val answer=client.generateContent(text).candidates.firstOrNull()?.text
+                            val answer=if(action=="nanoVision"){
+                                val bitmap=withContext(Dispatchers.IO){LocalDocuments.bitmap(java.io.File(imagePath?:error("No image")))}
+                                try{client.generateContent(GenerateContentRequest.builder(ImagePart(bitmap),TextPart(text)).build()).candidates.firstOrNull()?.text}finally{bitmap.recycle()}
+                            }else client.generateContent(text).candidates.firstOrNull()?.text
                             if(answer.isNullOrBlank())error("Gemini Nano returned no answer.")
                             answer
                         }
@@ -212,13 +221,22 @@ class MainActivity: FlutterActivity() {
             try{
                 when(call.method){
                     "nanoStatus","nanoDownload","nanoAnswer" -> nanoAction(call.method,call.arguments as? String,result)
+                    "nanoVision" -> nanoAction(call.method,call.argument<String>("prompt"),result,call.argument<String>("path"))
+                    "extractDocument" -> {
+                        val path=call.argument<String>("path")!!;val name=call.argument<String>("name")!!
+                        nanoScope.launch {
+                            try{val data=withContext(Dispatchers.IO){LocalDocuments.extract(java.io.File(path),name)};result.success(data)}
+                            catch(e:Exception){result.error("DOCUMENT","Local extraction failed: "+(e.message?: "unsupported or corrupted file").take(200),null)}
+                        }
+                    }
                     "nanoCancel" -> {nanoJob?.cancel();result.success(null)}
                     "pairReady" -> result.success(getSystemService(KeyguardManager::class.java).isDeviceSecure)
                     "loadWorkspace" -> result.success(Vault.get(this,"workspace"))
                     "storeWorkspace" -> { val data=call.arguments as String;require(data.length<=1500000);Vault.put(this,"workspace",data);result.success(null) }
                     "listen" -> dictation(result)
                     "speak" -> say(call.arguments as String,result)
-                    "stopVoice" -> {tts?.stop();speech?.cancel();speech?.destroy();speech=null;speechResult?.success(null);speechResult=null;result.success(null)}
+                    "voicePlaying" -> result.success(tts?.isSpeaking==true)
+                    "stopVoice" -> {voiceEpoch++;tts?.stop();speech?.cancel();speech?.destroy();speech=null;speechResult?.success(null);speechResult=null;result.success(null)}
                     "loadWebKey" -> result.success(Vault.get(this,"webKey"))
                     "storeWebKey" -> { val k=call.arguments as String;require(k.length<=256 && !k.contains('\n') && !k.contains('\r'));Vault.put(this,"webKey",if(k.isEmpty()) null else k);result.success(null) }
                     "loadPair" -> result.success(Vault.get(this,"pair"))

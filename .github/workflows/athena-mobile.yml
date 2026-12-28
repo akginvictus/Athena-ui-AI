@@ -2,7 +2,7 @@ name: Athena Mobile APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, athena-2.0-next, athena-mobile-next, athena-phone-next, athena-studio-next, athena-v12.2-next, athena-v12.3-next, athena-v12.4-next, athena-v13-context]
+    branches: [main, athena-2.0-next, athena-mobile-next, athena-phone-next, athena-studio-next, athena-v12.2-next, athena-v12.3-next, athena-v12.4-next, athena-v13-context, athena-v13-foundation]
     paths: ['athena-mobile/**', '.github/workflows/athena-mobile.yml']
 permissions:
   contents: read
@@ -17,8 +17,8 @@ jobs:
           python-version: '3.12'
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y poppler-utils
-          python3 Athena.v12.5.py --self-test
-          python3 athena12/test_mac_context.py Athena.v12.5.py
+          python3 Athena.v12.6.py --self-test
+          python3 athena12/test_mac_context.py Athena.v12.6.py
           python3 athena-mobile/gateway/test_gateway.py -v
           python3 athena-mobile/gateway/benchmark.py
       - uses: actions/setup-java@v4

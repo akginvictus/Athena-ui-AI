@@ -35,11 +35,23 @@ void main() {
     expect(a.estimatedBytes,lessThanOrEqualTo(1000));
     expect(rows.length,200);
   });
-  test('oversized mandatory history rejects instead of clipping', () {
-    expect(()=>packContext('policy','next',[
-      {'role':'user','content':'question'},
-      {'role':'assistant','content':List.filled(500,'😀').join()},
-    ],byteBudget:1000),throwsStateError);
+  test('oversized history recovers without destroying raw turn', () {
+    final history=[{'role':'user','content':'question'},{'role':'assistant','content':List.filled(500,'😀').join()}];
+    final p=packContext('policy','next',history,byteBudget:1000);
+    expect(p.compressed,true);
+    expect(p.estimatedBytes,lessThanOrEqualTo(1000));
+    expect(p.messages.last['content'],'next');
+    expect(history.last['content']!.runes.length,500);
+  });
+  test('500 turns and 50 oversized answers never permanently block next request', () {
+    final h=<Map<String,String>>[];
+    for(var i=0;i<500;i++){
+      h.add({'role':'user','content':'question $i'});
+      h.add({'role':'assistant','content':i%10==0?'ORION-$i '+List.filled(8000,'x').join():'answer $i'});
+      final p=packContext(phonePolicy,'Summarise it',h,byteBudget:3000);
+      expect(p.estimatedBytes,lessThanOrEqualTo(3000));
+      expect(h.length,(i+1)*2);
+    }
   });
   test('untrusted text cannot promote itself to tool or system role', () {
     final rows=<Map<String,dynamic>>[

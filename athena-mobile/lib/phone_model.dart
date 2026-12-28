@@ -86,19 +86,24 @@ class PhoneModel {
     if(models.isEmpty)throw StateError('No local chat models detected.');
     return models.first.id;
   }
-  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true}) async{
+  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath}) async{
     final models=catalog??await discover();
     if(models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
     final policy=phonePolicy+(memory.isEmpty?'':' User-provided personal context: '+memory);
     final manifest=packContext(policy,q,history,byteBudget:3000);
-    final messages=manifest.messages;
+    final messages=manifest.messages.map((m)=>Map<String,dynamic>.from(m)).toList();
     if(chosen.provider==PhoneProvider.ollama){
       // Check model metadata again before sending any conversation.
       final info=await _json(chosen.provider,'/api/show',{'model':chosen.id},const Duration(seconds:8));
       if(remote(info))throw StateError('Cloud or remote model rejected.');
       final capabilities=info['capabilities'];
       if(capabilities is List&&!capabilities.contains('completion'))throw StateError('Selected model does not support chat.');
+      if(imagePath!=null){
+        if(capabilities is! List||!capabilities.contains('vision'))throw UnsupportedError('Model has no detected vision capability');
+        final file=File(imagePath);if(await file.length()>8*1024*1024)throw StateError('Image exceeds 8 MiB');
+        messages.last['images']=[base64Encode(await file.readAsBytes())];
+      }
       return _request(chosen.provider,'/api/chat',{'model':chosen.id,'messages':messages,'stream':true,
         'keep_alive':keepWarm?'5m':0,'options':{'num_ctx':4096,'num_predict':short&&history.isEmpty?64:256,'temperature':0.3}},(res)async{
         final out=StringBuffer();var size=0;var done=false;
@@ -118,6 +123,7 @@ class PhoneModel {
         return out.toString();
       });
     }
+    if(imagePath!=null)throw UnsupportedError('Vision not verified for this runtime');
     final data=await _json(chosen.provider,'/v1/chat/completions',{'model':chosen.id,'stream':false,'max_tokens':384,'temperature':0.3,'messages':messages});
     final answer=data['choices']?[0]?['message']?['content'];
     if(answer is! String||answer.trim().isEmpty)throw StateError('Local runtime returned no text.');

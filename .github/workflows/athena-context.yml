@@ -1,8 +1,8 @@
 name: Athena context regression
 on:
   push:
-    branches: [athena-v13-context]
-    paths: ['athena-mobile/**', 'Athena.v12.5.py', 'athena12/test_mac_context.py', '.github/workflows/athena-context.yml']
+    branches: [athena-v13-context, athena-v13-foundation]
+    paths: ['athena-mobile/**', 'Athena.v12.6.py', 'athena12/test_mac_context.py', '.github/workflows/athena-context.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,8 +18,8 @@ jobs:
           path: baseline
       - name: Mac context regression
         run: |
-          python3 Athena.v12.5.py --self-test
-          python3 athena12/test_mac_context.py Athena.v12.5.py
+          python3 Athena.v12.6.py --self-test
+          python3 athena12/test_mac_context.py Athena.v12.6.py
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.32.8'
