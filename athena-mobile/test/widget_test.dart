@@ -29,6 +29,33 @@ void main(){
     expect(rows.single['url'],'https://example.org');
     expect(Gateway.verification(List.filled(64,'a').join(),List.filled(64,'b').join(),List.filled(64,'c').join()),'MIMJZ');
   });
+  testWidgets('restored web answer reaches Gemini Nano follow-up', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    const id='00000000000000000000000000000001';
+    final prior='Public search result: '+List.filled(800,'x').join()+' ORION-729';
+    String? sent;
+    final saved=jsonEncode({'active':id,'chats':[{'id':id,'title':'Web result','messages':[
+      {'role':'user','content':'Find project code','local':true},
+      {'role':'assistant','content':prior,'local':true,'web':true,'webQuestion':'Find project code'}
+    ],'updated':1}],'memory':'','speak':false});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='loadWorkspace')return saved;
+      if(call.method=='nanoStatus')return 'available';
+      if(call.method=='nanoAnswer'){sent=call.arguments as String;return 'ORION-729';}
+      if(call.method=='tasks')return '[]';
+      return null;
+    });
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('General chat'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Gemini Nano · on device'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'Summarise it.');
+    await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
+    expect(sent, isNotNull);
+    expect(sent,contains('ORION-729'));
+    expect(sent,contains('Summarise it.'));
+    expect(tester.takeException(),isNull);
+  });
   for(final size in [const Size(320,800),const Size(393,900),const Size(720,840),const Size(840,720)]){
     testWidgets('adaptive workspace $size',(tester)async{
       tester.view.devicePixelRatio=1;tester.view.physicalSize=size;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'conversation_context.dart';
 
 enum PhoneProvider { ollama, llama }
 class LocalModel {
@@ -89,11 +90,9 @@ class PhoneModel {
     final models=catalog??await discover();
     if(models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
-    final messages=[
-      {'role':'system','content':'You are Athena on this phone, a private personal assistant. Answer clearly and honestly. Do not invent memory, evidence or tool actions. No external tools. '+(memory.isEmpty?'':'User-provided personal context: '+memory)},
-      ...history.reversed.take(4).toList().reversed.map((e)=>{'role':e['role'],'content':e['content']!.length>600?e['content']!.substring(0,600):e['content']}),
-      {'role':'user','content':q},
-    ];
+    final policy=phonePolicy+(memory.isEmpty?'':' User-provided personal context: '+memory);
+    final manifest=packContext(policy,q,history,byteBudget:3000);
+    final messages=manifest.messages;
     if(chosen.provider==PhoneProvider.ollama){
       // Check model metadata again before sending any conversation.
       final info=await _json(chosen.provider,'/api/show',{'model':chosen.id},const Duration(seconds:8));
@@ -101,7 +100,7 @@ class PhoneModel {
       final capabilities=info['capabilities'];
       if(capabilities is List&&!capabilities.contains('completion'))throw StateError('Selected model does not support chat.');
       return _request(chosen.provider,'/api/chat',{'model':chosen.id,'messages':messages,'stream':true,
-        'keep_alive':keepWarm?'5m':0,'options':{'num_ctx':short?1024:2048,'num_predict':short?64:256,'temperature':0.3}},(res)async{
+        'keep_alive':keepWarm?'5m':0,'options':{'num_ctx':4096,'num_predict':short&&history.isEmpty?64:256,'temperature':0.3}},(res)async{
         final out=StringBuffer();var size=0;var done=false;
         // Bound input before line splitting; never expose hidden thinking tokens.
         final lines=res.timeout(const Duration(seconds:90)).map((bytes){
