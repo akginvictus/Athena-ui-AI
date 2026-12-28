@@ -1,0 +1,68 @@
+"""Run extracted production browser functions against deterministic history fixtures.
+Usage: python3 athena12/test_mac_context.py Athena.v12.5.py
+"""
+import pathlib, subprocess, sys, unittest
+
+file = pathlib.Path(sys.argv.pop(1) if len(sys.argv)>1 else 'Athena.v12.5.py')
+source = file.read_text()
+def extract(start,end):
+    a=source.index('function '+start+'(')
+    return source[a:source.index(end,a)]
+
+class BrowserContext(unittest.TestCase):
+    def run_js(self,js):
+        result=subprocess.run(['node','-'],input=js,text=True,capture_output=True,timeout=10)
+        self.assertEqual(result.returncode,0,result.stderr)
+    def test_completed_turns_with_missing_info(self):
+        self.run_js("""
+const assert=require('node:assert/strict');
+const $=()=>({value:'thread'}),priorNotes=()=>({notes:[],matched:0,other:0}),webIntent=()=>null;
+""" + extract('cost','// Use a compact extract')+extract('referenceQuestion','function relevantFiles')+
+        extract('recentMessages','function qwenText')+"""
+const history=[
+{role:'user',content:'Who is Google?'},{role:'assistant',content:'Google was founded in 1998.',info:{}},
+{role:'user',content:'Generate a logo'},{role:'assistant',content:'No media has been created.'},
+{role:'user',content:'More about Google'},{role:'assistant',content:'a'.repeat(2200)+' ORION-729',info:{}},
+{role:'user',content:'Summarise that'},{role:'assistant',content:''}];
+const job={item:{temporary:false},message:{}};
+const result=recentMessages(history,{name:'test',persona:'policy'},job,512,8192);
+assert(result.some(m=>m.content.includes('1998')),'BASELINE_NO_INFO_STOPS_HISTORY');
+assert(result.some(m=>m.content.includes('ORION-729')));
+assert.equal(job.message.info.turns,3);
+""")
+    def test_oversize_followup_fails_visibly(self):
+        self.run_js("""
+const assert=require('node:assert/strict');
+const $=()=>({value:'thread'}),priorNotes=()=>({notes:[],matched:0,other:0}),webIntent=()=>null;
+""" + extract('cost','// Use a compact extract')+extract('referenceQuestion','function relevantFiles')+
+        extract('recentMessages','function qwenText')+"""
+const history=[{role:'user',content:'Explain'},{role:'assistant',content:'a'.repeat(20000),info:{}},{role:'user',content:'Summarise it'},{role:'assistant',content:''}];
+const job={item:{temporary:false},message:{}};
+assert.throws(()=>recentMessages(history,{name:'test',persona:'policy'},job,512,2048),/previous answer|earlier answer/i);
+""")
+    def test_source_reference_reuses_real_saved_asset(self):
+        self.run_js("""
+const assert=require('node:assert/strict');
+let fileScope='recent';
+const $=id=>({value:id==='fileScope'?fileScope:'thread'});
+const normal=s=>s.toLowerCase(),webIntent=()=>null,localOnly=()=>false;
+const web={id:'w',name:'Public search.txt',kind:'web',summary:'Two web results',sources:[{title:'Example',url:'https://example.test/one'},{title:'Second',url:'https://example.test/two'}]};
+const other={id:'d',name:'unrelated.pdf',kind:'PDF',summary:'PDF'};
+const history=[{role:'user',content:'Look up Google',files:[web]},{role:'assistant',content:'Google answer',info:{}},{role:'user',content:'Check unrelated file',files:[other]},{role:'assistant',content:'Other answer',info:{}},{role:'user',content:'Which source said that? Explain the second result.'},{role:'assistant',content:''}];
+const localData=async (route,arg)=>{assert.equal(route,'/media');assert.equal(arg.id,'w');assert.equal(arg.action,'context');return {text:'[1] Example\\nhttps://example.test/one\\nFirst excerpt\\n[2] Second\\nhttps://example.test/two\\nORION-729'};};
+""" +extract('cost','// Use a compact extract')+extract('referenceQuestion','// Provider boundary.')+"""
+(async()=>{
+const ref=relevantFiles(history,{temporary:false});
+assert.deepEqual(ref.files.map(x=>x.id),['w'],'BASELINE_WRONG_SOURCE_ASSET');
+assert.equal(ref.freshWeb,false);
+const messages=[{role:'system',content:'policy'},{role:'user',content:'Which source?'}];
+const job={reference:ref,message:{info:{}},controller:new AbortController(),fileBudget:10000};
+await enrich(messages,history,{},job);
+assert(messages.at(-1).content.includes('ORION-729'));
+assert(messages.at(-1).content.includes('https://example.test/two'));
+assert.equal(job.message.info.web,'saved');
+fileScope='now';assert.equal(relevantFiles(history,{temporary:false}),null);
+assert.equal(relevantFiles(history,{temporary:true}),null);
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""")
+if __name__=='__main__':unittest.main()

@@ -27,7 +27,7 @@ cd "$OUT"
 flutter pub get
 dart format lib test
 flutter analyze --no-fatal-infos --no-fatal-warnings
-flutter test
+flutter test --concurrency=1
 flutter build apk --debug
 echo "APK: $OUT/build/app/outputs/flutter-apk/app-debug.apk"
 

@@ -1,0 +1,43 @@
+name: Athena context regression
+on:
+  push:
+    branches: [athena-v13-context]
+    paths: ['athena-mobile/**', 'Athena.v12.5.py', 'athena12/test_mac_context.py', '.github/workflows/athena-context.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: bb264e4383d9ea43303d3717488a4fb3b3f5b3de
+          path: baseline
+      - name: Mac context regression
+        run: |
+          python3 Athena.v12.5.py --self-test
+          python3 athena12/test_mac_context.py Athena.v12.5.py
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: stable
+      - name: Reproduce actual v12.4 wire truncation
+        run: |
+          cp athena-mobile/test/context_wire_test.dart baseline/athena-mobile/test/
+          cd baseline/athena-mobile
+          flutter pub get
+          set +e
+          flutter test test/context_wire_test.dart > "$RUNNER_TEMP/context-baseline.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/context-baseline.log"
+          test "$rc" -ne 0
+          grep -q BASELINE_CONTEXT_TRUNCATION "$RUNNER_TEMP/context-baseline.log"
+      - name: Verify candidate
+        run: |
+          cd athena-mobile
+          flutter pub get
+          flutter test --concurrency=1
