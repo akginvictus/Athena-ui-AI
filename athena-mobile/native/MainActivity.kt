@@ -13,6 +13,10 @@ import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.common.FeatureStatus
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -122,12 +126,53 @@ class ReminderReceiver: BroadcastReceiver() {
     }
 }
 class MainActivity: FlutterActivity() {
+    private val nanoScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private val nanoClient=lazy { Generation.getClient() }
+    private var nanoJob: Job?=null
+    private fun nanoStatusValue(status:Int):String=when(status){
+        FeatureStatus.AVAILABLE -> "available"
+        FeatureStatus.DOWNLOADABLE -> "downloadable"
+        FeatureStatus.DOWNLOADING -> "downloading"
+        else -> "unavailable"
+    }
+    private fun nanoAction(action:String,prompt:String?,result:MethodChannel.Result){
+        if(nanoJob?.isActive==true){result.error("NANO_BUSY","Gemini Nano is busy.",null);return}
+        nanoJob=nanoScope.launch{
+            try{
+                val client=nanoClient.value
+                val value=withTimeout(if(action=="nanoDownload")600000L else 180000L){
+                    when(action){
+                        "nanoStatus" -> nanoStatusValue(client.checkStatus())
+                        "nanoDownload" -> {
+                            if(client.checkStatus()==FeatureStatus.DOWNLOADABLE)client.download().collect{}
+                            nanoStatusValue(client.checkStatus())
+                        }
+                        "nanoAnswer" -> {
+                            val text=prompt ?: error("No prompt")
+                            require(text.isNotBlank()&&text.length<=6000)
+                            if(client.checkStatus()!=FeatureStatus.AVAILABLE)error("Gemini Nano model is not available.")
+                            val answer=client.generateContent(text).candidates.firstOrNull()?.text
+                            if(answer.isNullOrBlank())error("Gemini Nano returned no answer.")
+                            answer
+                        }
+                        else -> error("Unsupported action.")
+                    }
+                }
+                result.success(value)
+            }catch(e:CancellationException){result.error("NANO_STOPPED","Gemini Nano request stopped.",null)}
+            catch(_:Exception){result.error("NANO_UNAVAILABLE","Gemini Nano unavailable; check device, AICore and model download.",null)}
+        }
+    }
+    override fun onDestroy(){nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
+
     override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"athena/local").setMethodCallHandler { call,result ->
             try{
                 when(call.method){
+                    "nanoStatus","nanoDownload","nanoAnswer" -> nanoAction(call.method,call.arguments as? String,result)
+                    "nanoCancel" -> {nanoJob?.cancel();result.success(null)}
                     "pairReady" -> result.success(getSystemService(KeyguardManager::class.java).isDeviceSecure)
                     "loadPair" -> result.success(Vault.get(this,"pair"))
                     "storePair" -> {

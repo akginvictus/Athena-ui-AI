@@ -30,3 +30,10 @@ General chat does not retrieve knowledge. Work offers Knowledge, Private Researc
 
 ## 0.3 phone inference
 [One-time Android Ollama setup and privacy details](PHONE-SETUP.md). The phone checks Ollama's native port 11434 as well as a local llama.cpp server on port 8080. It distinguishes model detection from a successfully generated reply, supports Ollama streaming, model selection, first-launch and working animations, and uses the canonical web Ouroboros for the launcher. Requires a separately installed local runtime; no weights or runtime bundled.
+
+## 0.4 candidate — pocket intelligence and creation
+- **+** in unsaved General chat: choose a document or take/select a photo. Send one explicit attachment to your paired Mac over pinned TLS; the gateway deletes temporary upload bytes after the request. Android system picker/cache may retain a local copy. No global RAG ingestion or automatic cloud transfer.
+- PDFs: up to 1,000 pages and 64 MiB with Poppler installed on Mac (`brew install poppler`). Searches text in 50-page batches and retrieves a bounded evidence set. Not exhaustive long-document synthesis; scanned pages reported but not OCRed in this path. Office/text up to 20 MiB; JPEG/PNG up to 8 MiB. Choose an installed local vision model for photos (e.g. a compatible vision-capable Gemma model). Camera/vision and 1,000-page retrieval tests are not physical-phone validation.
+- **Gemini Nano** is independent on-device chat using Google ML Kit/AICore. Select in Intelligence, check availability, approve one-time download when required. Hardware/software and regional availability vary; emulator may be unsupported. No hosted Gemini API or free Gemini consumer account reuse. Current question only. Embedded Ollama runtime still not bundled.
+- **Create** menu opens image/video studio. Start Mac gateway with `--allow-media`, keep ComfyUI running and install its compatible models. Draft image and 1–2-second video renders; up to 12 MiB preview. Media remains on Mac, isolated per paired device; no cloud generator, no automatic downloads.
+- Voice and offline attachments/media remain pending. No claim of full desktop parity.

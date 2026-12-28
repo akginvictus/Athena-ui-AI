@@ -20,6 +20,43 @@ class Tests(unittest.TestCase):
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
         self.token=self.g.pair({'code':self.g.code})['token'];self.p=self.g.principal(self.token)
     def tearDown(self):self.temp.cleanup()
+    def test_document_1000_pages(self):
+        import shutil
+        if not shutil.which('pdftotext') or not shutil.which('pdfinfo'):self.skipTest('Poppler not installed')
+        # Construct a valid PDF without extra dependencies, target lives on last page.
+        count=1000;objects=[b'<< /Type /Catalog /Pages 2 0 R >>']
+        objects.append(('<< /Type /Pages /Count '+str(count)+' /Kids ['+' '.join(f'{4+i*2} 0 R' for i in range(count))+'] >>').encode())
+        objects.append(b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+        for i in range(count):
+            objects.append(f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {5+i*2} 0 R >>'.encode())
+            stream=b'BT /F1 12 Tf 50 700 Td ('+(b'The secret project code is ORION-729.' if i==999 else b'General notes for this document.')+b') Tj ET'
+            objects.append(b'<< /Length '+str(len(stream)).encode()+b' >>\nstream\n'+stream+b'\nendstream')
+        data=bytearray(b'%PDF-1.4\n');offsets=[0]
+        for i,obj in enumerate(objects,1):
+            offsets.append(len(data));data.extend(f'{i} 0 obj\n'.encode()+obj+b'\nendobj\n')
+        cross=len(data);data.extend(f'xref\n0 {len(offsets)}\n0000000000 65535 f \n'.encode())
+        for offset in offsets[1:]:data.extend(f'{offset:010d} 00000 n \n'.encode())
+        data.extend(f'trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{cross}\n%%EOF\n'.encode())
+        path=pathlib.Path(self.temp.name)/'test.pdf';path.write_bytes(data)
+        with patch.object(self.g.models,'complete',return_value='The secret project code is ORION-729 [K1].'):
+            result=self.g.attachment(self.p,self.token,{'name':'test.pdf','question':'What is the secret project code?','model':'qwen:local'},path)
+        self.assertIn('ORION-729',result['answer']);self.assertIn('page 1000',result['sources'][0]['location']);self.assertIn('1000 PDF pages',result['warning'])
+    def test_attachment_vision_guard(self):
+        path=pathlib.Path(self.temp.name)/'photo';path.write_bytes(b'\xff\xd8\xfftest')
+        meta={'name':'photo.jpg','question':'Describe the photo','model':'qwen:local'}
+        with patch.object(self.g.models,'transport',side_effect=lambda port,route,payload: Fake().transport(port,route,payload) if route=='/api/tags' else {'capabilities':['completion']}):
+            with self.assertRaises(RuntimeError):self.g.attachment(self.p,self.token,meta,path)
+        with patch.object(self.g.models,'transport',side_effect=lambda port,route,payload: Fake().transport(port,route,payload) if route=='/api/tags' else {'capabilities':['vision']}),patch.object(self.g.models,'complete',return_value='Visible scene') as infer:
+            self.assertEqual(self.g.attachment(self.p,self.token,meta,path)['answer'],'Visible scene')
+            self.assertIn('images',infer.call_args.args[2][-1])
+    def test_attachment_refuses_path_and_media_disabled(self):
+        path=pathlib.Path(self.temp.name)/'test';path.write_text('text')
+        with self.assertRaises(ValueError):self.g.attachment(self.p,self.token,{'name':'../test.txt','question':'test','model':'qwen:local'},path)
+        with self.assertRaises(PermissionError):self.g.studio(self.p,self.token,{'action':'probe'})
+    def test_studio_probe(self):
+        self.g.allow_media=True
+        with patch.object(self.core,'catalogue',return_value={'port':8188,'installed':{'video':True},'checkpoints':['local.safetensors']}):
+            self.assertEqual(self.g.studio(self.p,self.token,{'action':'probe'})['video'],True)
     def test_address(self):
         self.assertEqual(m.private_address('100.100.1.2'),'100.100.1.2')
         for ip in ['0.0.0.0','127.0.0.1','8.8.8.8','192.168.1.2','::']:
