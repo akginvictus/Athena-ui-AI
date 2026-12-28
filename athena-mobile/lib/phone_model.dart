@@ -86,12 +86,13 @@ class PhoneModel {
     if(models.isEmpty)throw StateError('No local chat models detected.');
     return models.first.id;
   }
-  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath}) async{
+  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext}) async{
     final models=catalog??await discover();
     if(models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
     final policy=phonePolicy+(memory.isEmpty?'':' User-provided personal context: '+memory);
     final manifest=packContext(policy,q,history,byteBudget:3000);
+    onContext?.call(manifest);
     final messages=manifest.messages.map((m)=>Map<String,dynamic>.from(m)).toList();
     if(chosen.provider==PhoneProvider.ollama){
       // Check model metadata again before sending any conversation.
