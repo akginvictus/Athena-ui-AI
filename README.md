@@ -1,28 +1,24 @@
 <p align="center"><img src="docs/athena.svg" width="86" alt="Athena logo"></p>
-<h1 align="center">Athena v12.2</h1>
+<h1 align="center">Athena v12.3 — testing build</h1>
 <p align="center">Private AI for Mac and Android · Local intelligence · Connected knowledge</p>
-
-## Latest builds
 
 | Platform | Download / setup | Status |
 | --- | --- | --- |
-| macOS | [Athena.v12.2.py](Athena.v12.2.py) · [Native desktop upgrade](athena12/install-v12.2-mac.sh) · [Release guide](athena12/V12.2.md) | 107 regression tests passed |
-| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52326785011/artifacts/18064460427) · [Setup](athena-mobile/README.md) | Debug-signed 0.5, CI verified |
+| macOS | [Athena.v12.3.py](Athena.v12.3.py) · [Native desktop upgrade](athena12/install-v12.3-mac.sh) · [Release guide](athena12/V12.3.md) | Regression tested |
+| Android | [Mobile 0.6 APK ZIP](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52331704422/artifacts/18066340849) | Debug-signed; CI tested, physical device validation pending |
 
-[Source](athena-mobile/) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52326785011) · [Pinned commit](https://github.com/akginvictus/Athena-ui-AI/commit/3c86737c16633011976fb6b278edbd6d7adde5d2)
+[Source](athena-mobile/) · [Build verification](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52331704422) · [Pinned commit](https://github.com/akginvictus/Athena-ui-AI/commit/1bb45900a89aa4b6edc242ea5186addbf522c31b)
 
-## Start here
-
-Mac: quit Athena, then use the pinned installer in Terminal:
+Mac: quit Athena and run:
 
 ```bash
-PIN="3c86737c16633011976fb6b278edbd6d7adde5d2"
-curl -fL "https://raw.githubusercontent.com/akginvictus/Athena-ui-AI/$PIN/athena12/install-v12.2-mac.sh" -o /tmp/install-athena.sh && bash /tmp/install-athena.sh "$PIN"
+PIN="1bb45900a89aa4b6edc242ea5186addbf522c31b"
+curl -fL "https://raw.githubusercontent.com/akginvictus/Athena-ui-AI/$PIN/athena12/install-v12.3-mac.sh" -o /tmp/install-athena.sh && bash /tmp/install-athena.sh "$PIN"
 ```
 
-Android: extract Athena.Mobile.apk from the build ZIP. In Athena Mac settings, open Storage → Connect mobile devices for private VPN QR pairing. Phone-only mode requires an installed local runtime or supported Gemini Nano. No cloud API required.
+Android: extract Athena.Mobile.apk from the build ZIP. On Mac Settings → Data → Connect mobile devices: use private VPN or trusted LAN with explicit LAN checkbox. Both devices must be on the same network or private VPN. Android Settings → Public web search accepts optional Brave API key; choose Web search mode and approve each query. Daily review is a repeating reminder. Phone models are installed separately. No automatic external data transfer.
 
-New: encrypted phone chat history and memory, searchable history drawer, attachment picker, instant greetings, local Council, push-to-talk and offline British-English speech when supported. Existing Mac and Android features retained. 107 desktop, 16 gateway, 11 Flutter tests passed, 50/50 synthetic retrieval checks. APK compiled; 55 non-fatal analyzer issues remain. Physical Fold7, actual model latency, camera, media rendering, notifications and macOS device validation remain pending. Debug signing may prevent upgrades. Read [release notes](athena12/V12.2.md) for limitations.
+**Tests:** 107 desktop, 16 gateway, 12 Flutter (including reminder submission at four widths), 50/50 synthetic retrieval checks. APK compiled; 61 nonfatal analyzer issues. Physical Fold7, actual alarm delivery, live search and Mac QR camera pairing still unverified. Debug signing may prevent upgrades. Do not uninstall without backing up data. This is not a production-certified release.
 
 ---
 
