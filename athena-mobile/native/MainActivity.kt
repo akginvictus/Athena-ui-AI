@@ -219,6 +219,8 @@ class MainActivity: FlutterActivity() {
                     "listen" -> dictation(result)
                     "speak" -> say(call.arguments as String,result)
                     "stopVoice" -> {tts?.stop();speech?.cancel();speech?.destroy();speech=null;speechResult?.success(null);speechResult=null;result.success(null)}
+                    "loadWebKey" -> result.success(Vault.get(this,"webKey"))
+                    "storeWebKey" -> { val k=call.arguments as String;require(k.length<=256 && !k.contains('\n') && !k.contains('\r'));Vault.put(this,"webKey",if(k.isEmpty()) null else k);result.success(null) }
                     "loadPair" -> result.success(Vault.get(this,"pair"))
                     "storePair" -> {
                         if(!getSystemService(KeyguardManager::class.java).isDeviceSecure) error("Set a device PIN or password before pairing.")
