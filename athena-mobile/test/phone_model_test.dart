@@ -1,0 +1,54 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:athena_mobile/phone_model.dart';
+
+void main(){
+  test('only installed chat-capable Ollama candidates are listed',(){
+    final rows=PhoneModel.parseModels(PhoneProvider.ollama,{'models':[
+      {'name':'qwen2.5:3b','size':1900000000},
+      {'name':'qwen:cloud','size':1},
+      {'name':'innocent','size':1,'remote_host':'example.test'},
+      {'name':'empty','size':0},
+      {'name':'embeddinggemma','size':123},
+      {'name':'qwen2.5:3b','size':1900000000},
+    ]});
+    expect(rows.map((m)=>m.id),['qwen2.5:3b']);
+  });
+  test('llama compatible catalog excludes remote and embedding entries',(){
+    final rows=PhoneModel.parseModels(PhoneProvider.llama,{'data':[{'id':'local.gguf'},{'id':'remote-model'},{'id':'bge-embed'}]});
+    expect(rows.map((m)=>m.id),['local.gguf']);
+  });
+  test('Ollama loopback end-to-end wire protocol, streaming and explicit selection',()async{
+    final server=await HttpServer.bind(InternetAddress.loopbackIPv4,11434);
+    final paths=<String>[]; Map? posted;
+    final listen=server.listen((req)async{
+      paths.add(req.uri.path);
+      req.response.headers.contentType=ContentType.json;
+      if(req.uri.path=='/api/tags'){
+        req.response.write(jsonEncode({'models':[{'name':'qwen2.5:3b','size':1900000000},{'name':'cloud','size':10}]}));
+      }else if(req.uri.path=='/api/show'){
+        await req.cast<List<int>>().transform(utf8.decoder).join();
+        req.response.write(jsonEncode({'capabilities':['completion']}));
+      }else if(req.uri.path=='/api/chat'){
+        posted=jsonDecode(await req.cast<List<int>>().transform(utf8.decoder).join()) as Map;
+        req.response.writeln(jsonEncode({'message':{'content':'Hello '},'done':false}));
+        req.response.writeln(jsonEncode({'message':{'content':'Zeus!'},'done':false}));
+        req.response.writeln(jsonEncode({'done':true}));
+      }else{req.response.statusCode=404;}
+      await req.response.close();
+    });
+    try{
+      final model=PhoneModel();
+      final found=await model.discover();
+      final qwen=found.firstWhere((m)=>m.provider==PhoneProvider.ollama);
+      final deltas=<String>[];
+      expect(await model.answer('hey',[],selected:qwen,onDelta:deltas.add),'Hello Zeus!');
+      expect(deltas,['Hello ','Zeus!']);
+      expect(posted!['model'],'qwen2.5:3b');
+      expect(posted!['stream'],true);
+      expect(paths,containsAllInOrder(['/api/tags','/api/show','/api/chat']));
+      await expectLater(model.answer('private',[],selected:const LocalModel(PhoneProvider.ollama,'missing',0)),throwsStateError);
+    }finally{await server.close(force:true);await listen.cancel();}
+  });
+}

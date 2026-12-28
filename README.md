@@ -7,28 +7,28 @@
 | Platform | Download / setup | Status |
 | --- | --- | --- |
 | macOS | [Athena.v12.py](Athena.v12.py) · [Native desktop upgrade](athena12/install-mac.sh) · [Release guide](athena12/README.md) | Tested release candidate |
-| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52198239665/artifacts/18011666911) · [Installation and pairing](athena-mobile/README.md) | Debug-signed 0.2 candidate |
+| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52201739941/artifacts/18012067908) · [Installation and pairing](athena-mobile/README.md) | Debug-signed 0.3 candidate |
 
-[Complete Flutter source](athena-mobile/) · [Mobile UI](athena-mobile/lib/main.dart) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52198239665)
+[Complete Flutter source](athena-mobile/) · [Mobile UI](athena-mobile/lib/main.dart) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52201739941)
 
 ### Start here
 
 **Mac:** install Python 3.11+ and Ollama with a local model. Run `python3 Athena.v12.py --self-test` then `python3 Athena.v12.py`. For an existing native Athena.app, follow the [upgrade script](athena12/install-mac.sh) after backing up local data.
 
-**Android:** sign in to GitHub if required, download the APK ZIP, extract Athena.Mobile.apk and install it. Follow the [mobile guide](athena-mobile/README.md) to pair over a private VPN. The Mac must be awake for desktop inference; phone-only reminders work independently. Optional local phone AI needs a separately installed compatible loopback model runtime and model weights.
+**Android:** sign in to GitHub if required, download the APK ZIP, extract Athena.Mobile.apk and install it. Follow the [mobile guide](athena-mobile/README.md) to pair over a private VPN. The Mac must be awake for desktop inference; phone-only reminders work independently. Phone-only AI detects installed Ollama and llama.cpp loopback runtimes. See [one-time phone setup](athena-mobile/PHONE-SETUP.md). A separately installed model runtime and weights are required.
 
 ### What is included
 
 - General chat and scoped Live Knowledge, local model selection, evidence citations and multi-model Council.
 - Flutter interface with responsive Ask / Work / Life navigation, guided QR/clipboard pairing, original Athena branding, selectable Markdown and local reminders.
 - Private TLS pairing, device credentials, revocation and client-side pause; no cloud inference API. Remote access needs a private network connection.
-- Optional phone-only local inference provision. No bundled model runtime or weights.
+- Phone-only Ollama streaming, model detection and selection, llama.cpp support, and canonical Ouroboros branding across launch and UI. No bundled model runtime or weights.
 
-[Staged roadmap and future iOS adapter](athena-mobile/ROADMAP.md). Upgrade the Mac gateway before using the latest scoped Council; offline runtime remains a separate installation. The Android pilot does not yet have full desktop parity.
+[Staged roadmap and future iOS adapter](athena-mobile/ROADMAP.md). Upgrade the Mac gateway before using scoped Council if still on 0.1; offline runtime remains a separate installation. The Android pilot does not yet have full desktop parity.
 
 ### Verification
 
-At [tested commit 8375a10](https://github.com/akginvictus/Athena-ui-AI/commit/8375a1060e925b4a61149f2848476d4fdaaf9b64), CI completed successfully: 107 desktop tests run (1 skipped), 11 gateway tests, 50/50 synthetic retrieval checks, Flutter widget tests and Android APK compilation. Analyzer reported 31 informational style lints. Physical Fold7, actual model inference, macOS hardware and alarm delivery need device validation. The APK artifact is temporary (expires March 28, 2027); the pinned source remains available. No production certification or guaranteed inference time complexity is claimed.
+At [tested commit ed84098](https://github.com/akginvictus/Athena-ui-AI/commit/ed84098f42fad777587fb628e6a8b3f917a42fa4), CI completed successfully: 107 desktop tests run (1 skipped), 11 gateway tests, 50/50 synthetic retrieval checks, Flutter widget and local HTTP protocol tests, and Android APK compilation. Analyzer reported 34 informational style lints. Physical Fold7, actual model inference, macOS hardware and alarm delivery need device validation. The APK artifact is temporary (expires March 28, 2027); the pinned source remains available. No production certification or guaranteed inference time complexity is claimed.
 
 The legacy Mac release and detailed documentation below are retained for existing users. Their download links and commands refer to **1.0.1**, not v12.
 
