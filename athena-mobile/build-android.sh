@@ -32,6 +32,6 @@ dart format lib test
 flutter analyze --no-fatal-infos --no-fatal-warnings
 flutter test --concurrency=1
 flutter build apk --debug
-(cd android && ./gradlew testDebugUnitTest --no-daemon)
+(cd android && ./gradlew :app:testDebugUnitTest --no-daemon)
 echo "APK: $OUT/build/app/outputs/flutter-apk/app-debug.apk"
 
