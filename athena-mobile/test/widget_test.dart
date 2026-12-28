@@ -21,7 +21,8 @@ void main(){
     testWidgets('adaptive workspace $size',(tester)async{
       tester.view.devicePixelRatio=1;tester.view.physicalSize=size;
       addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async=>call.method=='tasks'?'[]':null);
+      String? saved;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{if(call.method=='storeWorkspace'){saved=call.arguments as String;return null;}if(call.method=='loadWorkspace')return saved;return call.method=='tasks'?'[]':null;});
       await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
       expect(find.text('Athena'),findsOneWidget);
       expect(find.text('What can I do for you?'),findsOneWidget);
@@ -34,9 +35,18 @@ void main(){
       await tester.tap(find.text('Ask').last);await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField),'hello');
       await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
-      expect(find.text('Choose your intelligence'),findsOneWidget);
-      await tester.tap(find.text('Not now'));await tester.pumpAndSettle();
-      expect(find.text('hello'),findsOneWidget);
+      expect(find.text('Hello! How can I help?',findRichText:true),findsOneWidget);
+      await tester.tap(find.byTooltip('Attach document or photo'));await tester.pumpAndSettle();
+      expect(find.text('Add to conversation'),findsOneWidget);
+      expect(find.text('Audio'),findsOneWidget);
+      await tester.tapAt(const Offset(10,10));await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Chat history'));await tester.pumpAndSettle();
+      expect(find.text('Conversations'),findsOneWidget);
+      expect(find.text('hello',findRichText:true),findsWidgets);
+      expect(saved,isNotNull);
+      await tester.pumpWidget(const SizedBox());await tester.pumpAndSettle();
+      await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+      expect(find.text('Hello! How can I help?',findRichText:true),findsOneWidget);
       expect(tester.takeException(),isNull);
     });
   }

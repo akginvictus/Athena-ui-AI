@@ -14,7 +14,7 @@ class Fake:
 
 class Tests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):cls.core=m.load_core(ROOT/('Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else 'Athena.v12.py'))
+    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v12.2.py')
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
@@ -89,6 +89,11 @@ class Tests(unittest.TestCase):
         self.assertTrue(code.startswith('athena-pair:'))
         payload=code[12:]
         self.assertEqual(json.loads(base64.urlsafe_b64decode(payload+'='*(-len(payload)%4))),details)
+    def test_qr_matrix(self):
+        matrix=m.qr_matrix(m.pairing_code({'url':'https://100.64.1.2:18443','fingerprint':'a'*64,'code':'x'*32}))
+        self.assertTrue(21<=len(matrix)<=177)
+        self.assertTrue(all(len(row)==len(matrix) and set(row)<={0,1} for row in matrix))
+        self.assertEqual(matrix[0][:7],[1]*7)
     def test_knowledge_withholds_invalid_synthesis(self):
         src={'id':'K1','file':'Zeus.txt','location':'line 1','text':'Project Zeus has a budget of 950000 euros.'}
         with patch.object(self.core,'mcp_search',return_value={'sources':[src]}):
@@ -118,13 +123,17 @@ class Tests(unittest.TestCase):
         ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(cert,key);server.socket=ctx.wrap_socket(server.socket,server_side=True,do_handshake_on_connect=False)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         client=ssl.create_default_context(cafile=str(cert));client.check_hostname=False
-        def ask(headers):
+        def ask(headers,route="/v1/models"):
             conn=http.client.HTTPSConnection('127.0.0.1',self.g.port,context=client,timeout=4)
             try:
-                conn.request('POST','/v1/models','{}',{'Content-Type':'application/json','Authorization':'Bearer '+self.token,**headers});r=conn.getresponse();r.read();return r.status
+                conn.request('POST',route,'{}',{'Content-Type':'application/json','Authorization':'Bearer '+self.token,**headers});r=conn.getresponse();r.read();return r.status
             finally:conn.close()
         try:
             self.assertEqual(ask({}),200)
+            self.assertEqual(ask({},'/v1/profile'),401)
+            self.g.share_memory=True
+            self.assertEqual(ask({},'/v1/profile'),200)
+            self.assertEqual(ask({'Authorization':'Bearer wrong'},'/v1/profile'),401)
             self.assertEqual(ask({'Origin':'https://example.test'}),403)
             self.assertEqual(ask({'Host':'evil.test'}),403)
             self.assertEqual(ask({'Authorization':'Bearer wrong'}),401)
