@@ -56,7 +56,7 @@ class Gateway {
         req.contentLength=size;
         await req.addStream(attachment.openRead());
       }
-      final res = await req.close().timeout(const Duration(minutes: 17));
+      final res = await req.close().timeout(route.startsWith('pair')?const Duration(seconds:15):const Duration(minutes:17));
       final bytes = <int>[];
       await for (final chunk in res.timeout(const Duration(seconds: 30))) {
         bytes.addAll(chunk);
@@ -66,6 +66,49 @@ class Gateway {
       if (res.statusCode != 200) throw StateError(data['error'] ?? 'Private service unavailable.');
       return data;
     } finally { _active.remove(client); client.close(force: true); }
+  }
+  static Future<Gateway> discover({String address='255.255.255.255'})async{
+    final nonce=chatId();
+    final socket=await RawDatagramSocket.bind(InternetAddress.anyIPv4,0);
+    socket.broadcastEnabled=true;
+    final result=Completer<Gateway>();
+    final sub=socket.listen((event){
+      if(event!=RawSocketEvent.read||result.isCompleted)return;
+      final packet=socket.receive();if(packet==null||packet.data.length>1024)return;
+      try{
+        final data=jsonDecode(utf8.decode(packet.data)) as Map<String,dynamic>;
+        if(data['nonce']!=nonce)return;
+        final g=parse(jsonEncode(data));
+        final uri=Uri.parse(g.url);if(uri.host!=packet.address.address)return;
+        result.complete(g);
+      }catch(_){}
+    },onError:(Object e){if(!result.isCompleted)result.completeError(e);});
+    try{
+      socket.send(utf8.encode('ATHENA_DISCOVER_V2:$nonce'),InternetAddress(address),18444);
+      return await result.future.timeout(const Duration(seconds:6));
+    }finally{await sub.cancel();socket.close();}
+  }
+  static String verification(String fingerprint,String nonce,String server){
+    final hash=sha256.convert(utf8.encode('athena-pair-v2:$fingerprint:$nonce:$server')).bytes;
+    const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    final value=(hash[0]<<24)|(hash[1]<<16)|(hash[2]<<8)|hash[3];
+    return List.generate(5,(i)=>alphabet[(value>>(27-i*5))&31]).join();
+  }
+  Future<Map<String,String>> shortBegin()async{
+    if(await native.invokeMethod<bool>('pairReady')!=true)throw StateError('Set a device PIN first.');
+    final nonce=chatId()+chatId();
+    final initial=await call('pair-begin',{'commit':sha256.convert(utf8.encode(nonce)).toString()});
+    final id=initial['id'] as String,server=initial['server'] as String;
+    if(!RegExp(r'^[a-f0-9]{48}$').hasMatch(id)||!RegExp(r'^[a-f0-9]{64}$').hasMatch(server))throw StateError('Invalid pairing challenge.');
+    await call('pair-reveal',{'id':id,'nonce':nonce});
+    return {'id':id,'code':verification(fingerprint,nonce,server)};
+  }
+  Future<bool> shortFinish(String id)async{
+    final result=await call('pair-finish',{'id':id});
+    if(result['waiting']==true)return false;
+    token=result['token'] as String;
+    await native.invokeMethod('storePair',jsonEncode({'url':url,'fingerprint':fingerprint,'token':token}));
+    return true;
   }
   static Future<Gateway> pair(String text) async {
     final data = decodePair(text);
