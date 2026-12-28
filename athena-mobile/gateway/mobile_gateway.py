@@ -18,7 +18,7 @@ def load_core(path):
 def private_address(value,allow_lan=False):
     a=ipaddress.ip_address(value)
     if a.version!=4 or a.is_loopback or a.is_unspecified or a.is_multicast:raise ValueError('Specify your Mac VPN IPv4 address.')
-    if a not in ipaddress.ip_network('100.64.0.0/10') and not (allow_lan and any(a in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))):raise ValueError('Use a Tailscale address or explicitly allow a private WireGuard interface.')
+    if a not in ipaddress.ip_network('100.64.0.0/10') and not (allow_lan and any(a in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))):raise ValueError('For a home Wi-Fi address, tick Allow private LAN; otherwise enter a private VPN IPv4 address.')
     return str(a)
 
 def cert_material(profile,ip):
@@ -28,8 +28,17 @@ def cert_material(profile,ip):
     key,cert=directory/'key.pem',directory/'cert.pem'
     if key.exists()!=cert.exists():raise ValueError('Incomplete TLS credentials; inspect mobile-tls.')
     if not key.exists():
-        subprocess.run(['openssl','req','-x509','-newkey','rsa:3072','-nodes','-days','365','-subj','/CN=Athena Mobile','-addext','subjectAltName=IP:'+ip,'-keyout',str(key),'-out',str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        key.chmod(0o600);cert.chmod(0o600)
+        # Config file works with macOS LibreSSL and OpenSSL; stage both files before publishing.
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            stage=Path(tmp);config=stage/'openssl.cnf'
+            config.write_text('[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\nCN=Athena Mobile\n[ext]\nsubjectAltName=IP:'+str(ipaddress.IPv4Address(ip))+'\n')
+            try:
+                subprocess.run(['openssl','req','-x509','-newkey','rsa:3072','-nodes','-days','365','-config',str(config),'-keyout',str(stage/'key.pem'),'-out',str(stage/'cert.pem')],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20)
+            except (OSError,subprocess.SubprocessError) as e:
+                raise ValueError('Could not generate the private TLS certificate. Check OpenSSL/LibreSSL.') from e
+            for name in ('key.pem','cert.pem'):
+                (stage/name).chmod(0o600)
+            os.replace(stage/'key.pem',key);os.replace(stage/'cert.pem',cert)
     if key.is_symlink() or cert.is_symlink() or key.stat().st_mode&0o077:raise ValueError('TLS credentials are not private.')
     der=ssl.PEM_cert_to_DER_cert(cert.read_text())
     return cert,key,hashlib.sha256(der).hexdigest()
@@ -322,7 +331,7 @@ def pairing_code(details):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--bind',required=False);parser.add_argument('--port',type=int,default=18443)
-    parser.add_argument('--desktop-port',type=int,default=18743);parser.add_argument('--core',type=Path,default=(ROOT/'Athena.v12.2.py' if (ROOT/'Athena.v12.2.py').is_file() else ROOT/'Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else ROOT/'Athena.v12.py'))
+    parser.add_argument('--desktop-port',type=int,default=18743);parser.add_argument('--core',type=Path,default=(ROOT/'Athena.v12.3.py' if (ROOT/'Athena.v12.3.py').is_file() else ROOT/'Athena.v12.2.py' if (ROOT/'Athena.v12.2.py').is_file() else ROOT/'Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else ROOT/'Athena.v12.py'))
     parser.add_argument('--copy-pairing',action='store_true',help='Copy private connection code on macOS');parser.add_argument('--qr',action='store_true',help='Display QR if local qrcode package is installed')
     parser.add_argument('--profile',type=Path);parser.add_argument('--grant',action='append',default=[])
     parser.add_argument('--allow-media',action='store_true',help='Opt in to mobile local ComfyUI renders');parser.add_argument('--allow-private-lan',action='store_true');parser.add_argument('--revoke')

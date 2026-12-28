@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/main.dart';
 import 'package:athena_mobile/gateway.dart';
+import 'package:athena_mobile/web_search.dart';
 void main(){
   test('private IPv4 and exact certificate fingerprint required',(){
     final fingerprint=List.filled(64,'a').join();
@@ -17,18 +18,32 @@ void main(){
     expect(Gateway.parse(code).fingerprint,fingerprint);
     expect(()=>Gateway.parse('athena-pair:bad!'),throwsA(isA<FormatException>()));
   });
+  test('public search sends only query and formats HTTPS sources',(){
+    final uri=PublicSearch.endpoint('Paris news');
+    expect(uri.host,'api.search.brave.com');expect(uri.queryParameters['q'],'Paris news');expect(uri.queryParameters.keys.toSet(),{'q','count','text_decorations'});
+    final result=PublicSearch.format({'web':{'results':[{'url':'https://example.org','title':'Example','description':'Update'},{'url':'file:///secret','title':'Forbidden'}]}});
+    expect(result,contains('https://example.org'));expect(result,isNot(contains('Forbidden')));
+  });
   for(final size in [const Size(320,800),const Size(393,900),const Size(720,840),const Size(840,720)]){
     testWidgets('adaptive workspace $size',(tester)async{
       tester.view.devicePixelRatio=1;tester.view.physicalSize=size;
       addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
-      String? saved;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{if(call.method=='storeWorkspace'){saved=call.arguments as String;return null;}if(call.method=='loadWorkspace')return saved;return call.method=='tasks'?'[]':null;});
+      String? saved;final scheduled=<Map<String,dynamic>>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{if(call.method=='storeWorkspace'){saved=call.arguments as String;return null;}if(call.method=='loadWorkspace')return saved;if(call.method=='schedule'){scheduled.add(Map<String,dynamic>.from(call.arguments as Map)..['exact']=false);return 'Reminder saved';}return call.method=='tasks'?jsonEncode(scheduled):null;});
       await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
       expect(find.text('Athena'),findsOneWidget);
       expect(find.text('What can I do for you?'),findsOneWidget);
       expect(tester.takeException(),isNull);
       await tester.tap(find.text('Life').last);await tester.pumpAndSettle();
       expect(find.text('New reminder'),findsOneWidget);
+      await tester.tap(find.text('New reminder'));await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField),'Test reminder');
+      await tester.tap(find.text('Repeat daily'));await tester.pumpAndSettle();
+      await tester.tap(find.text('Schedule'));await tester.pumpAndSettle();
+      expect(scheduled.single['title'],'Test reminder');expect(scheduled.single['daily'],true);
+      expect(find.text('Test reminder'),findsOneWidget);
+      await tester.pump(const Duration(seconds:5));await tester.pumpAndSettle();
+      expect(tester.takeException(),isNull);
       expect(tester.takeException(),isNull);
       await tester.tap(find.text('Settings').last);await tester.pumpAndSettle();
       expect(find.text('Private pairing JSON'),findsNothing);
