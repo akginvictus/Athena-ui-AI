@@ -32,7 +32,7 @@ class Gateway {
     if (!(a[0] == 100 && a[1] >= 64 && a[1] <= 127 || a[0] == 10 || a[0] == 192 && a[1] == 168 || a[0] == 172 && a[1] >= 16 && a[1] <= 31)) throw const FormatException('Public addresses are not supported.');
     return Gateway(uri.toString(), fp, data['token'] as String? ?? '');
   }
-  Future<Map<String, dynamic>> call(String route, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> call(String route, Map<String, dynamic> body, {int limit=2000000, File? attachment}) async {
     // No CA fallback: trust only the exact out-of-band certificate fingerprint.
     final client = HttpClient(context: SecurityContext(withTrustedRoots: false));
     _active.add(client);
@@ -48,12 +48,19 @@ class Gateway {
       req.followRedirects = false;
       req.headers.contentType = ContentType.json;
       if (token.isNotEmpty) req.headers.set('Authorization', 'Bearer $token');
-      req.add(utf8.encode(jsonEncode(body)));
+      if(attachment==null){req.add(utf8.encode(jsonEncode(body)));}else{
+        final size=await attachment.length();
+        if(size<1||size>64*1024*1024)throw const FormatException('File exceeds 64 MiB.');
+        req.headers.contentType=ContentType.binary;
+        req.headers.set('X-Athena-Attachment',base64Encode(utf8.encode(jsonEncode(body))));
+        req.contentLength=size;
+        await req.addStream(attachment.openRead());
+      }
       final res = await req.close().timeout(const Duration(minutes: 17));
       final bytes = <int>[];
       await for (final chunk in res.timeout(const Duration(seconds: 30))) {
         bytes.addAll(chunk);
-        if (bytes.length > 2000000) throw const FormatException('Response too large.');
+        if (bytes.length > limit) throw const FormatException('Response too large.');
       }
       final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       if (res.statusCode != 200) throw StateError(data['error'] ?? 'Private service unavailable.');

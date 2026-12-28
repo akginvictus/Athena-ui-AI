@@ -21,7 +21,7 @@ cp "$SRC/native/network_security_config.xml" "$OUT/android/app/src/main/res/xml/
 python3 - "$OUT/android/app/build.gradle.kts" <<'PYBUILD'
 from pathlib import Path
 import sys
-p=Path(sys.argv[1]);s=p.read_text();p.write_text(s.replace("minSdk = flutter.minSdkVersion", "minSdk = 26"))
+p=Path(sys.argv[1]);s=p.read_text();p.write_text(s.replace("minSdk = flutter.minSdkVersion", "minSdk = 26") + '\ndependencies { implementation("com.google.mlkit:genai-prompt:1.0.0") }\n')
 PYBUILD
 cd "$OUT"
 flutter pub get
