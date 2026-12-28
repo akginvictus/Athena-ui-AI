@@ -1,36 +1,34 @@
 <p align="center"><img src="docs/athena.svg" width="86" alt="Athena logo"></p>
-<h1 align="center">Athena v12</h1>
+<h1 align="center">Athena v12.1</h1>
 <p align="center">Private AI for Mac and Android · Local intelligence · Connected knowledge</p>
 
 ## Latest builds
 
 | Platform | Download / setup | Status |
 | --- | --- | --- |
-| macOS | [Athena.v12.py](Athena.v12.py) · [Native desktop upgrade](athena12/install-mac.sh) · [Release guide](athena12/README.md) | Tested release candidate |
-| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52201739941/artifacts/18012067908) · [Installation and pairing](athena-mobile/README.md) | Debug-signed 0.3 candidate |
+| macOS | [Athena.v12.1.py](Athena.v12.1.py) · [Native desktop upgrade](athena12/install-v12.1-mac.sh) · [Release guide](athena12/V12.1.md) | Local regression tested |
+| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52203358062/artifacts/18012413641) · [Installation and pairing](athena-mobile/README.md) | Debug-signed 0.4, CI verified |
 
-[Complete Flutter source](athena-mobile/) · [Mobile UI](athena-mobile/lib/main.dart) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52201739941)
+[Flutter source](athena-mobile/) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified Android build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52203358062)
 
 ### Start here
 
-**Mac:** install Python 3.11+ and Ollama with a local model. Run `python3 Athena.v12.py --self-test` then `python3 Athena.v12.py`. For an existing native Athena.app, follow the [upgrade script](athena12/install-mac.sh) after backing up local data.
+**Mac:** use Python 3.11+ and Ollama. Run `python3 Athena.v12.1.py --self-test` then `python3 Athena.v12.1.py`. Existing native Athena.app: follow [v12.1 upgrade instructions](athena12/V12.1.md) with the pinned commit. The installer verifies hashes, backs up the app, and updates the legacy native bridge if needed. Install Poppler for large PDFs.
 
-**Android:** sign in to GitHub if required, download the APK ZIP, extract Athena.Mobile.apk and install it. Follow the [mobile guide](athena-mobile/README.md) to pair over a private VPN. The Mac must be awake for desktop inference; phone-only reminders work independently. Phone-only AI detects installed Ollama and llama.cpp loopback runtimes. See [one-time phone setup](athena-mobile/PHONE-SETUP.md). A separately installed model runtime and weights are required.
+**Android:** sign in to GitHub if required, download the APK ZIP, extract Athena.Mobile.apk and install it. Pair over a private VPN. Mac inference requires the Mac awake; reminders are phone-local. For offline chat, install a trusted loopback Ollama runtime ([setup](athena-mobile/PHONE-SETUP.md)) or select Gemini Nano when available on supported devices.
 
-### What is included
+### Changes in this release
 
-- General chat and scoped Live Knowledge, local model selection, evidence citations and multi-model Council.
-- Flutter interface with responsive Ask / Work / Life navigation, guided QR/clipboard pairing, original Athena branding, selectable Markdown and local reminders.
-- Private TLS pairing, device credentials, revocation and client-side pause; no cloud inference API. Remote access needs a private network connection.
-- Phone-only Ollama streaming, model detection and selection, llama.cpp support, and canonical Ouroboros branding across launch and UI. No bundled model runtime or weights.
-
-[Staged roadmap and future iOS adapter](athena-mobile/ROADMAP.md). Upgrade the Mac gateway before using scoped Council if still on 0.1; offline runtime remains a separate installation. The Android pilot does not yet have full desktop parity.
+- Correct desktop version labels and CLI version. Live Knowledge supports up to 1,000 PDF pages by default, with bounded extraction, page citations, OCR limits and explicit partial status. Reindex previously truncated files.
+- Android 0.4: original branding, local Ollama and on-device Gemini Nano, a document and camera picker, private attachments to the Mac, and draft image/video creation via local ComfyUI.
+- Explicit model selection, independent chat and knowledge modes, Council, read-only MCP, private TLS pairing and revocation. No cloud model API.
+- Latest native installer updates desktop and the mobile gateway together.
 
 ### Verification
 
-At [tested commit ed84098](https://github.com/akginvictus/Athena-ui-AI/commit/ed84098f42fad777587fb628e6a8b3f917a42fa4), CI completed successfully: 107 desktop tests run (1 skipped), 11 gateway tests, 50/50 synthetic retrieval checks, Flutter widget and local HTTP protocol tests, and Android APK compilation. Analyzer reported 34 informational style lints. Physical Fold7, actual model inference, macOS hardware and alarm delivery need device validation. The APK artifact is temporary (expires March 28, 2027); the pinned source remains available. No production certification or guaranteed inference time complexity is claimed.
+v12.1 locally: 107 desktop tests, 15 gateway tests (including page 1,000 of an actual PDF), 50/50 synthetic keyword retrieval checks. Android 0.4 compiled successfully at [tested commit 51ba4a6](https://github.com/akginvictus/Athena-ui-AI/commit/51ba4a649a73a6431b6ed8a18e0c8917367dcded), with desktop/gateway, Flutter widget and local protocol tests. The APK artifact expires March 28, 2027. Analyzer reported 44 non-fatal issues. Physical Fold7, actual model inference, macOS hardware, camera/media rendering and alarm delivery need device validation. Voice and full desktop parity remain pending. See [roadmap](athena-mobile/ROADMAP.md).
 
-The legacy Mac release and detailed documentation below are retained for existing users. Their download links and commands refer to **1.0.1**, not v12.
+The legacy documentation below refers to **1.0.1**, not v12.1.
 
 ---
 

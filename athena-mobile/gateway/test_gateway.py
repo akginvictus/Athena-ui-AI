@@ -14,7 +14,7 @@ class Fake:
 
 class Tests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v12.py')
+    def setUpClass(cls):cls.core=m.load_core(ROOT/('Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else 'Athena.v12.py'))
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
@@ -40,6 +40,8 @@ class Tests(unittest.TestCase):
         path=pathlib.Path(self.temp.name)/'test.pdf';path.write_bytes(data)
         with patch.object(self.g.models,'complete',return_value='The secret project code is ORION-729 [K1].'):
             result=self.g.attachment(self.p,self.token,{'name':'test.pdf','question':'What is the secret project code?','model':'qwen:local'},path)
+        if self.core.K_PDF_PAGES>=1000:
+            sections,issues=self.core.k_pdf_sections(path.read_bytes());self.assertEqual(len(sections),1000);self.assertEqual(sections[-1][0],'page 1000');self.assertIn('ORION-729',sections[-1][1])
         self.assertIn('ORION-729',result['answer']);self.assertIn('page 1000',result['sources'][0]['location']);self.assertIn('1000 PDF pages',result['warning'])
     def test_attachment_vision_guard(self):
         path=pathlib.Path(self.temp.name)/'photo';path.write_bytes(b'\xff\xd8\xfftest')
