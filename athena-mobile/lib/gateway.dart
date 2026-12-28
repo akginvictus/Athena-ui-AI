@@ -12,8 +12,15 @@ class Gateway {
   Gateway(this.url, this.fingerprint, [this.token = '']);
   final String url, fingerprint;
   String token;
+  final _active=<HttpClient>{};
+  void cancel(){for(final client in _active.toList()){client.close(force:true);} _active.clear();}
+  static Map<String,dynamic> decodePair(String text){
+    if(text.length>4096)throw const FormatException('Connection code too long.');
+    if(text.startsWith('athena-pair:'))text=utf8.decode(base64Url.decode(base64Url.normalize(text.substring(12))));
+    return jsonDecode(text) as Map<String,dynamic>;
+  }
   static Gateway parse(String text) {
-    final data = jsonDecode(text) as Map<String, dynamic>;
+    final data = decodePair(text);
     final uri = Uri.parse(data['url'] as String);
     final fp = data['fingerprint'] as String;
     if (uri.scheme != 'https' || !uri.hasPort || uri.userInfo.isNotEmpty || uri.path.isNotEmpty || uri.hasQuery || uri.hasFragment || !RegExp(r'^[a-f0-9]{64}$').hasMatch(fp)) {
@@ -28,6 +35,7 @@ class Gateway {
   Future<Map<String, dynamic>> call(String route, Map<String, dynamic> body) async {
     // No CA fallback: trust only the exact out-of-band certificate fingerprint.
     final client = HttpClient(context: SecurityContext(withTrustedRoots: false));
+    _active.add(client);
     final target = Uri.parse(url);
     client.connectionTimeout = const Duration(seconds: 10);
     client.findProxy = (_) => 'DIRECT';
@@ -50,14 +58,17 @@ class Gateway {
       final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       if (res.statusCode != 200) throw StateError(data['error'] ?? 'Private service unavailable.');
       return data;
-    } finally { client.close(force: true); }
+    } finally { _active.remove(client); client.close(force: true); }
   }
   static Future<Gateway> pair(String text) async {
-    final data = jsonDecode(text) as Map<String, dynamic>;
+    final data = decodePair(text);
     final g = parse(text);
+    if(await native.invokeMethod<bool>('pairReady')!=true)throw StateError('Set a device PIN first.');
+    if(data['code'] is! String || !RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(data['code']))throw const FormatException('Invalid pairing code.');
     final result = await g.call('pair', {'code': data['code']});
     g.token = result['token'] as String;
     await native.invokeMethod('storePair', jsonEncode({'url': g.url, 'fingerprint': g.fingerprint, 'token': g.token}));
     return g;
   }
 }
+

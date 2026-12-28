@@ -7,9 +7,9 @@
 | Platform | Download / setup | Status |
 | --- | --- | --- |
 | macOS | [Athena.v12.py](Athena.v12.py) · [Native desktop upgrade](athena12/install-mac.sh) · [Release guide](athena12/README.md) | Tested release candidate |
-| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52175359780/artifacts/18001124688) · [Installation and pairing](athena-mobile/README.md) | Debug-signed pilot |
+| Android / Galaxy Z Fold7 | [APK ZIP (GitHub Actions)](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52198239665/artifacts/18011666911) · [Installation and pairing](athena-mobile/README.md) | Debug-signed 0.2 candidate |
 
-[Complete Flutter source](athena-mobile/) · [Mobile UI](athena-mobile/lib/main.dart) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52175359780)
+[Complete Flutter source](athena-mobile/) · [Mobile UI](athena-mobile/lib/main.dart) · [Mac gateway](athena-mobile/gateway/mobile_gateway.py) · [Verified build](https://github.com/akginvictus/Athena-ui-AI/actions/runs/52198239665)
 
 ### Start here
 
@@ -20,13 +20,15 @@
 ### What is included
 
 - General chat and scoped Live Knowledge, local model selection, evidence citations and multi-model Council.
-- Flutter interface with responsive phone/tablet navigation, original Athena branding, selectable Markdown and local reminders.
-- Private TLS pairing, device credentials and revocation; no cloud inference API. Remote access needs a private network connection.
+- Flutter interface with responsive Ask / Work / Life navigation, guided QR/clipboard pairing, original Athena branding, selectable Markdown and local reminders.
+- Private TLS pairing, device credentials, revocation and client-side pause; no cloud inference API. Remote access needs a private network connection.
 - Optional phone-only local inference provision. No bundled model runtime or weights.
+
+[Staged roadmap and future iOS adapter](athena-mobile/ROADMAP.md). Upgrade the Mac gateway before using the latest scoped Council; offline runtime remains a separate installation. The Android pilot does not yet have full desktop parity.
 
 ### Verification
 
-At [tested commit 81d47e4](https://github.com/akginvictus/Athena-ui-AI/commit/81d47e4e9beddfcd14051fb25641e7d39ccce6d9), CI completed successfully: 107 desktop tests run (1 skipped), 7 gateway tests, Flutter widget tests and Android APK compilation. Analyzer reported 24 informational style lints. Physical Fold7, actual model inference, macOS hardware and alarm delivery need device validation. The APK artifact is temporary (expires March 27, 2027); the pinned source remains available. No production certification or guaranteed inference time complexity is claimed.
+At [tested commit 8375a10](https://github.com/akginvictus/Athena-ui-AI/commit/8375a1060e925b4a61149f2848476d4fdaaf9b64), CI completed successfully: 107 desktop tests run (1 skipped), 11 gateway tests, 50/50 synthetic retrieval checks, Flutter widget tests and Android APK compilation. Analyzer reported 31 informational style lints. Physical Fold7, actual model inference, macOS hardware and alarm delivery need device validation. The APK artifact is temporary (expires March 28, 2027); the pinned source remains available. No production certification or guaranteed inference time complexity is claimed.
 
 The legacy Mac release and detailed documentation below are retained for existing users. Their download links and commands refer to **1.0.1**, not v12.
 

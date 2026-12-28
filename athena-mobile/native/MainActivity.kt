@@ -128,6 +128,7 @@ class MainActivity: FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"athena/local").setMethodCallHandler { call,result ->
             try{
                 when(call.method){
+                    "pairReady" -> result.success(getSystemService(KeyguardManager::class.java).isDeviceSecure)
                     "loadPair" -> result.success(Vault.get(this,"pair"))
                     "storePair" -> {
                         if(!getSystemService(KeyguardManager::class.java).isDeviceSecure) error("Set a device PIN or password before pairing.")
@@ -150,3 +151,4 @@ class MainActivity: FlutterActivity() {
         }
     }
 }
+

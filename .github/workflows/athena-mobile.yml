@@ -2,7 +2,7 @@ name: Athena Mobile APK
 on:
   workflow_dispatch:
   push:
-    branches: [athena-2.0-next]
+    branches: [main, athena-2.0-next, athena-mobile-next]
     paths: ['athena-mobile/**', '.github/workflows/athena-mobile.yml']
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
       - run: |
           python3 Athena.v12.py --self-test
           python3 athena-mobile/gateway/test_gateway.py -v
+          python3 athena-mobile/gateway/benchmark.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,3 +37,4 @@ jobs:
           name: Athena-Mobile-APK
           path: dist/
           if-no-files-found: error
+

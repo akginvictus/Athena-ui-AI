@@ -6,9 +6,12 @@ import 'dart:io';
 /// inference runtime bound to Android loopback (for example llama-server).
 /// No arbitrary host, proxies, redirects, or cloud fallback.
 class PhoneModel {
+  HttpClient? _active; bool _cancelled=false;
+  void cancel(){_cancelled=true;_active?.close(force:true);}
   static const base = 'http://127.0.0.1:8080';
   Future<Map<String,dynamic>> _call(String path,[Map<String,dynamic>? body]) async {
-    final client=HttpClient();client.findProxy=(_)=>'DIRECT';client.connectionTimeout=const Duration(seconds:3);
+    if(_cancelled)throw StateError('Cancelled');
+    final client=HttpClient();_active=client;client.findProxy=(_)=>'DIRECT';client.connectionTimeout=const Duration(seconds:3);
     try {
       final uri=Uri.parse('$base$path');
       final req=body==null?await client.getUrl(uri):await client.postUrl(uri);
@@ -21,7 +24,7 @@ class PhoneModel {
       }
       if(response.statusCode!=200)throw StateError('Phone runtime rejected the request.');
       return jsonDecode(utf8.decode(bytes)) as Map<String,dynamic>;
-    }finally{client.close(force:true);}
+    }finally{_active=null;client.close(force:true);}
   }
   Future<String> model() async {
     final data=await _call('/v1/models');
@@ -43,3 +46,4 @@ class PhoneModel {
     return answer;
   }
 }
+
