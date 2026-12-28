@@ -1,3 +1,7 @@
+# Athena Mobile 0.5 — candidate
+
+See [12.2 release notes](../athena12/V12.2.md) for updated pairing, local encrypted history, voice and Council. Older pilot instructions below are historical.
+
 # Athena Mobile — Flutter pilot 0.1.0
 
 Baseline: Athena.v12.py at a19f8b46e6c4fc1713217bcc3bc866acff823677. Existing Mac desktop app unchanged; separate TLS mobile gateway.

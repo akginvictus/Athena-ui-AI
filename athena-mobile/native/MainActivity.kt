@@ -7,6 +7,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.speech.SpeechRecognizer
+import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -126,6 +132,40 @@ class ReminderReceiver: BroadcastReceiver() {
     }
 }
 class MainActivity: FlutterActivity() {
+    private var speech:SpeechRecognizer?=null
+    private var speechResult:MethodChannel.Result?=null
+    private var tts:TextToSpeech?=null
+    private var ttsReady=false
+    private fun dictation(result:MethodChannel.Result){
+        if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){result.error("VOICE","Offline speech recognition unavailable.",null);return}
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),201);result.error("VOICE","Grant microphone permission and tap again.",null);return}
+        if(speechResult!=null){result.error("VOICE","Already listening.",null);return}
+        speechResult=result
+        speech=SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply{
+            setRecognitionListener(object:RecognitionListener{
+                override fun onReadyForSpeech(p:Bundle?){}
+                override fun onBeginningOfSpeech(){}
+                override fun onRmsChanged(r:Float){}
+                override fun onBufferReceived(b:ByteArray?){}
+                override fun onEndOfSpeech(){}
+                override fun onError(e:Int){speechResult?.error("VOICE","Offline speech recognition failed ($e).",null);speechResult=null;speech?.destroy();speech=null}
+                override fun onResults(b:Bundle?){speechResult?.success(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull());speechResult=null;speech?.destroy();speech=null}
+                override fun onPartialResults(b:Bundle?){}
+                override fun onEvent(t:Int,b:Bundle?){}
+            })
+            startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"en-GB").putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true))
+        }
+    }
+    private fun say(text:String,result:MethodChannel.Result){
+        fun speak(){
+            val engine=tts
+            val voice=engine?.voices?.filter{it.locale.language=="en"&&it.locale.country=="GB"&&!it.isNetworkConnectionRequired}?.sortedByDescending{if(it.name.contains("female",true))1 else 0}?.firstOrNull()
+            if(!ttsReady||engine==null||voice==null){result.error("VOICE","Install an offline English (United Kingdom) voice in Android text-to-speech settings.",null);return}
+            engine.voice=voice;engine.setSpeechRate(.92f)
+            if(engine.speak(text.take(3800),TextToSpeech.QUEUE_FLUSH,null,"athena")!=TextToSpeech.SUCCESS)result.error("VOICE","Speech playback failed.",null) else result.success(voice.name)
+        }
+        if(tts==null){tts=TextToSpeech(this){status->ttsReady=status==TextToSpeech.SUCCESS;runOnUiThread{ speak() }}}else speak()
+    }
     private val nanoScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val nanoClient=lazy { Generation.getClient() }
     private var nanoJob: Job?=null
@@ -163,7 +203,7 @@ class MainActivity: FlutterActivity() {
             catch(_:Exception){result.error("NANO_UNAVAILABLE","Gemini Nano unavailable; check device, AICore and model download.",null)}
         }
     }
-    override fun onDestroy(){nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
+    override fun onDestroy(){speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
 
     override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -174,6 +214,11 @@ class MainActivity: FlutterActivity() {
                     "nanoStatus","nanoDownload","nanoAnswer" -> nanoAction(call.method,call.arguments as? String,result)
                     "nanoCancel" -> {nanoJob?.cancel();result.success(null)}
                     "pairReady" -> result.success(getSystemService(KeyguardManager::class.java).isDeviceSecure)
+                    "loadWorkspace" -> result.success(Vault.get(this,"workspace"))
+                    "storeWorkspace" -> { val data=call.arguments as String;require(data.length<=1500000);Vault.put(this,"workspace",data);result.success(null) }
+                    "listen" -> dictation(result)
+                    "speak" -> say(call.arguments as String,result)
+                    "stopVoice" -> {tts?.stop();speech?.cancel();speech?.destroy();speech=null;speechResult?.success(null);speechResult=null;result.success(null)}
                     "loadPair" -> result.success(Vault.get(this,"pair"))
                     "storePair" -> {
                         if(!getSystemService(KeyguardManager::class.java).isDeviceSecure) error("Set a device PIN or password before pairing.")
