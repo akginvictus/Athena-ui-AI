@@ -28,10 +28,10 @@ void main(){
       if(req.uri.path=='/api/tags'){
         req.response.write(jsonEncode({'models':[{'name':'qwen2.5:3b','size':1900000000},{'name':'cloud','size':10}]}));
       }else if(req.uri.path=='/api/show'){
-        await req.transform(utf8.decoder).join();
+        await req.cast<List<int>>().transform(utf8.decoder).join();
         req.response.write(jsonEncode({'capabilities':['completion']}));
       }else if(req.uri.path=='/api/chat'){
-        posted=jsonDecode(await req.transform(utf8.decoder).join()) as Map;
+        posted=jsonDecode(await req.cast<List<int>>().transform(utf8.decoder).join()) as Map;
         req.response.writeln(jsonEncode({'message':{'content':'Hello '},'done':false}));
         req.response.writeln(jsonEncode({'message':{'content':'Zeus!'},'done':false}));
         req.response.writeln(jsonEncode({'done':true}));
