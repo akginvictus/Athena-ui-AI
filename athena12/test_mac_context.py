@@ -36,12 +36,13 @@ const assert=require('node:assert/strict');
 const $=()=>({value:'thread'}),priorNotes=()=>({notes:[],matched:0,other:0}),webIntent=()=>null;
 """ + extract('cost','// Use a compact extract')+extract('referenceQuestion','function relevantFiles')+
         extract('recentMessages','function qwenText')+"""
-const history=[{role:'user',content:'Explain'},{role:'assistant',content:'a'.repeat(20000),info:{}},{role:'user',content:'Summarise it'},{role:'assistant',content:''}];
+const history=[{role:'user',content:'Explain'},{role:'assistant',content:'a'.repeat(10000)+' ORION-729 '+ 'z'.repeat(10000),info:{}},{role:'user',content:'What is ORION-729?'},{role:'assistant',content:''}];
 const job={item:{temporary:false},message:{}};
 const result=recentMessages(history,{name:'test',persona:'policy'},job,512,2048);
 assert(result.some(m=>m.content.includes('Earlier reply excerpt')));
 assert(job.message.info.compressedRecent);
-assert.equal(history[1].content.length,20000);
+assert(result.some(m=>m.content.includes('ORION-729')));
+assert.equal(history[1].content.length,20011);
 """)
     def test_source_reference_reuses_real_saved_asset(self):
         self.run_js("""
@@ -76,7 +77,7 @@ const keywords=s=>new Set(s.toLowerCase().match(/[a-z0-9]+/g)||[]),hints=()=>new
 const item={id:'active',project:'p',temporary:false};
 const mk=(id,project,content)=>({id,project,messages:[{role:'user',content},{role:'assistant',content:'invented 999'}]});
 const store=[item,mk('a','p','Project Orion budget is 23750'),mk('b','p','Project Orion budget is 23750'),mk('wrong','q','Project Orion budget is 888'),mk('nebula','p','Project Nebula budget is 777')];
-"""+extract('cost','// Use a compact extract')+extract('referenceQuestion','function relevantFiles')+extract('priorNotes','function qwenText')+"""
+"""+extract('cost','// Use a compact extract')+extract('referenceQuestion','function relevantFiles')+extract('recallTerms','function qwenText')+"""
 const history=[{role:'user',content:'Project Orion budget?'},{role:'assistant',content:''}];
 const job={item,message:{}};
 const result=recentMessages(history,{name:'test',persona:'Keep constraints'},job,512,8192);
@@ -84,4 +85,20 @@ const wire=JSON.stringify(result);assert(wire.includes('23750'));assert(!wire.in
 const m=job.message.info.contextManifest;assert.equal(m.included.length,1);assert.deepEqual(m.included[0].refs,['a:0','b:0']);assert(!JSON.stringify(m).includes('23750'));
 assert.equal(m.countMethod,'estimated_before_evidence');assert.equal(m.outputReserved,512);
 """)
+    def test_shared_dna_cases(self):
+        import json
+        fixture=pathlib.Path('athena-mobile/test/context_dna_cases.json').read_text()
+        self.run_js("const assert=require('node:assert/strict');\nconst cases="+fixture+";\n"+extract('recallTerms','function priorNotes')+"""
+for(const c of cases){const result=selectSavedRecall(c.query,c.history||[],c.chats,{id:'active'},c.enabled!==false);assert.deepEqual(result.filter(r=>!r.excludedReason).flatMap(r=>r.refs).sort(),c.included.sort(),c.name);assert.deepEqual(result.filter(r=>r.excludedReason).flatMap(r=>r.refs).sort(),c.excluded.sort(),c.name);}
+""")
+    def test_persist_redacted_manifest_counts(self):
+        import importlib.util, tempfile
+        spec=importlib.util.spec_from_file_location('athena_dna_test_core',file)
+        core=importlib.util.module_from_spec(spec);sys.modules[spec.name]=core;spec.loader.exec_module(core)
+        with tempfile.TemporaryDirectory() as root:
+            info=dict(model='local',window=8192,turns=1,earlier=0,other=1,files=0,recallSelected=1,recallExcluded=2,recallSuperseded=1,contextManifest={'included':[{'refs':['private:0']}]})
+            core.history_api(dict(action='put',id='testchat1',rev=0,title='Example',pos=0,question='Orion?',answer='200',sent=100,info=info),pathlib.Path(root))
+            saved=core.history_api(dict(action='load'),pathlib.Path(root))['chats'][0]['messages'][1]['info']
+            self.assertEqual((saved['recallSelected'],saved['recallExcluded'],saved['recallSuperseded']),(1,2,1))
+            self.assertNotIn('contextManifest',saved)
 if __name__=='__main__':unittest.main()
