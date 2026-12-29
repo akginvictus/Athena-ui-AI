@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'memory_sources.dart';
 
 /// Validate the full restored workspace before changing a single stored record.
 /// Only portable conversation data and preferences are accepted; no credentials
@@ -33,7 +34,7 @@ Map<String,dynamic> validatedWorkspace(String raw){
   }
   final active=data['active'];
   if(active!=null&&active is! String)throw const FormatException('Invalid active conversation');
-  return {'active':active,'chats':data['chats'],'memory':data['memory'],'savedRecall':data['savedRecall']==true,'speak':data['speak']==true,
+  return {'active':active,'chats':data['chats'],'memory':data['memory'],'memorySources':validateMemorySources(data['memorySources']),'savedRecall':data['savedRecall']==true,'speak':data['speak']==true,
     'councilMembers':(data['councilMembers'] is List?(data['councilMembers'] as List).whereType<String>().take(4).toList():<String>[]),
     'councilSynth':data['councilSynth'] is String?data['councilSynth']:'nano'};
 }

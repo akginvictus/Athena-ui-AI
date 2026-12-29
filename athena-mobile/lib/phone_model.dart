@@ -91,7 +91,7 @@ class PhoneModel {
     if(models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
     final policy=phonePolicy+(memory.isEmpty?'':' User-provided personal context: '+memory);
-    final manifest=packContext(policy,q,history,byteBudget:3000,model:chosen.id,recall:recall);
+    final manifest=packContext(policy,q,history,byteBudget:chosen.provider==PhoneProvider.ollama?5200:3000,model:chosen.id,recall:recall);
     onContext?.call(manifest);
     final messages=manifest.messages.map((m)=>Map<String,dynamic>.from(m)).toList();
     if(chosen.provider==PhoneProvider.ollama){

@@ -12,6 +12,7 @@ import 'reminder_parser.dart';
 import 'phone_model.dart';
 import 'conversation_context.dart';
 import 'document_context.dart';
+import 'memory_sources.dart';
 import 'workspace_backup.dart';
 import 'studio.dart';
 import 'web_search.dart';
@@ -75,13 +76,15 @@ class _WorkspaceState extends State<Workspace> {
   String contextNote='';
   bool savedRecall=false;
   Map<String,dynamic>? contextAudit;
-  List<RecallCandidate> recallFor(String question,List<Map<String,String>> history)=>selectRecall(question,history,localChats.values.toList(),activeId:session,enabled:savedRecall);
+  List<RecallCandidate> recallFor(String question,List<Map<String,String>> history)=>[...selectRecall(question,history,localChats.values.toList(),activeId:session,enabled:savedRecall).take(8),...memoryCandidates(question,history,memorySources)];
   void noteContext(ContextManifest m){contextAudit=m.audit;if(m.compressed||m.omittedTurns>0)contextNote=m.compressed?'Earlier reply compressed to excerpts; original preserved.':'Earlier turns selected to fit model context; original preserved.';}
   String compileNano(String question,List<Map<String,String>> history,String profile)=>nanoPrompt(question,history,profile,onContext:noteContext,recall:recallFor(question,history));
   bool streamReceived=false;
   String lastPhoneMode='nano';
   final localChats=<String,Map<String,dynamic>>{};
   String memory='', searchText='';
+  List<Map<String,dynamic>> memorySources=[];
+  bool importingMemory=false;
   List<String> phoneSelected=[];
   String councilSynth='nano';
   XFile? localImage;
@@ -98,7 +101,7 @@ class _WorkspaceState extends State<Workspace> {
     if(!workspaceReady)return;
     if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages.map((x)=>Map<String,dynamic>.from(x)).toList(),'updated':DateTime.now().millisecondsSinceEpoch};
     try{
-      final raw=jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth});
+      final raw=jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'memorySources':memorySources,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth});
       if(raw.length>1500000)throw StateError('Storage limit');
       await native.invokeMethod('storeWorkspace',raw);
     }catch(_){toast('Phone storage is full or unavailable. Export or delete old chats before continuing.');}
@@ -109,7 +112,7 @@ class _WorkspaceState extends State<Workspace> {
       if(raw!=null){
         final data=jsonDecode(raw) as Map;
         for(final row in (data['chats'] as List? ?? [])){final c=Map<String,dynamic>.from(row);localChats[c['id'] as String]=c;}
-        memory=(data['memory'] as String? ?? '');savedRecall=data['savedRecall']==true;speakReplies=data['speak']==true;
+        memory=(data['memory'] as String? ?? '');memorySources=validateMemorySources(data['memorySources']);savedRecall=data['savedRecall']==true;speakReplies=data['speak']==true;
         phoneSelected=(data['councilMembers'] as List? ?? []).whereType<String>().take(4).toList();councilSynth=data['councilSynth'] as String? ?? 'nano';
         final active=data['active'] as String?;
         if(active!=null&&localChats.containsKey(active)){session=active;messages=(localChats[active]!['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();}
@@ -127,7 +130,7 @@ class _WorkspaceState extends State<Workspace> {
     )));
   }
   Future<void> backupWorkspace({bool restore=false})async{
-    if(busy||backupBusy||!workspaceReady)return;
+    if(busy||backupBusy||importingMemory||!workspaceReady)return;
     final password=await backupPassword(restore);if(password==null||!mounted)return;
     setState(()=>backupBusy=true);
     try{
@@ -148,7 +151,7 @@ class _WorkspaceState extends State<Workspace> {
         toast('Backup restored. Pairing and reminders were not changed.');
       }else{
         if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages,'updated':DateTime.now().millisecondsSinceEpoch};
-        final data=validatedWorkspace(jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth}));
+        final data=validatedWorkspace(jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'memorySources':memorySources,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth}));
         final bytes=await native.invokeMethod<Uint8List>('encryptWorkspace',{'workspace':jsonEncode(data),'password':password});
         if(bytes==null||!mounted)return;
         final path=await FilePicker.platform.saveFile(dialogTitle:'Save encrypted Athena backup',fileName:'Athena-backup.athena',bytes:bytes);
@@ -157,10 +160,50 @@ class _WorkspaceState extends State<Workspace> {
     }catch(e){if(mounted)toast(e is PlatformException?e.message??'Backup operation failed.':'Backup operation failed; existing data preserved.');}
     finally{if(mounted)setState(()=>backupBusy=false);}
   }
-  Future<void> editMemory()async{
+  Future<void> editProfile()async{
     String edited=memory;
     final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Personal memory'),content:TextFormField(initialValue:memory,onChanged:(v)=>edited=v,maxLength:1500,maxLines:8,decoration:const InputDecoration(hintText:'Career, ambitions, preferences')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,edited.trim()),child:const Text('Save'))]));
     if(value!=null&&mounted){setState(()=>memory=value);await persist();}
+  }
+  Future<void> saveMemorySources(List<Map<String,dynamic>> next)async{
+    final checked=validateMemorySources(next);
+    final raw=jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'memorySources':checked,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth});
+    if(raw.length>1500000)throw StateError('Storage limit. Export or remove old chats first.');
+    await native.invokeMethod('storeWorkspace',raw);
+    if(mounted)setState(()=>memorySources=checked);
+  }
+  Future<void> pickMemory(bool folder)async{
+    if(importingMemory||busy||backupBusy||!workspaceReady)return;
+    setState(()=>importingMemory=true);
+    try{
+      final raw=await native.invokeMapMethod<String,dynamic>('pickMemory',folder);
+      if(raw==null||!mounted)return;
+      final source=validateMemorySources([raw]).single;
+      final existing=memorySources.any((s)=>s['id']==source['id']);
+      if(!await confirmDelete('${existing?"Replace existing":"Add"} private snapshot of ${source["name"]}? ${(source["documents"] as List).length} readable files · ${source["skipped"]} skipped${source["limited"]==true?" · limit reached":""}. Available only to local phone models. Re-select to update.',action:existing?'Replace':'Add'))return;
+      if(!mounted||busy||backupBusy)return;
+      await saveMemorySources([...memorySources.where((s)=>s['id']!=source['id']),source]);
+      toast('Personal memory source saved on this phone.');
+    }catch(_){if(mounted)toast('Import failed or memory storage is full. Existing sources preserved.');}
+    finally{if(mounted)setState(()=>importingMemory=false);}
+  }
+  Future<void> editMemory()async{
+    if(!workspaceReady||importingMemory||backupBusy||busy)return;
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>SafeArea(child:FractionallySizedBox(heightFactor:.82,child:ListView(padding:const EdgeInsets.fromLTRB(20,0,20,20),children:[
+      Text('Memory',style:Theme.of(ctx).textTheme.headlineSmall),
+      const Text('Private, persistent and used selectively by phone-local models.'),
+      ListTile(leading:const Icon(Icons.person_outline),title:const Text('About me'),subtitle:const Text('Career, ambitions and preferences'),onTap:(){Navigator.pop(ctx);editProfile();}),
+      ListTile(leading:const Icon(Icons.insert_drive_file_outlined),title:const Text('Add file'),onTap:(){Navigator.pop(ctx);pickMemory(false);}),
+      ListTile(leading:const Icon(Icons.folder_open),title:const Text('Add folder'),subtitle:const Text('Private snapshot · re-select to update'),onTap:(){Navigator.pop(ctx);pickMemory(true);}),
+      if(memorySources.isEmpty)const ListTile(title:Text('No connected memory sources')),
+      for(final source in memorySources)ListTile(leading:Icon(source['kind']=='folder'?Icons.folder_outlined:Icons.description_outlined),title:Text(source['name'].toString()),subtitle:Text('${(source["documents"] as List).length} files · ${source["skipped"]} skipped${source["limited"]==true?" · partial":""}'),trailing:IconButton(tooltip:'Remove memory source',icon:const Icon(Icons.delete_outline),onPressed:()async{
+        Navigator.pop(ctx);
+        if(await confirmDelete('Remove this source from future recall? Previously saved answers are not deleted.')&&mounted){
+          try{await saveMemorySources(memorySources.where((s)=>s['id']!=source['id']).toList());toast('Memory source removed.');}catch(_){toast('Removal failed. Existing memory preserved.');}
+        }
+      })),
+      const ListTile(title:Text('Conversation recall'),subtitle:Text('Switch saved-chat recall on or off in Settings.')),
+    ]))));
   }
   Future<void> importMemory()async{
     if(gateway==null||paused||busy)return;
@@ -396,7 +439,7 @@ class _WorkspaceState extends State<Workspace> {
     finally{if(mounted&&ticket==generation){setState((){busy=false;partial='';});phoneRequest=null;}}
   }
   Future<void> send() async {
-    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||!workspaceReady)return;
+    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||!workspaceReady)return;
     final draft=file==null?parseReminder(q,DateTime.now()):null;
     if(draft!=null){await taskDialog(draft:draft);return;}
     if(file==null&&RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
@@ -656,7 +699,7 @@ class _WorkspaceState extends State<Workspace> {
       ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${audit['model']} · local context'),subtitle:Text('${audit['estimatedBytes']} / ${audit['byteBudget']} UTF-8 bytes (not model tokens)')),
       ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${audit['totalTurns']} earlier turns · ${audit['omittedTurns']} outside recent window'),subtitle:Text(audit['compressed']==true?'Earlier reply excerpted; original preserved.':'Original recent turns preserved.')),
       ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${included is List?included.length:0} saved statements selected · ${excluded is List?excluded.length:0} not selected'),subtitle:const Text('Saved statements are not independently verified.')),
-      if(included is List)for(final entry in included.whereType<Map>().take(12))if(entry['refs'] is List)for(final ref in (entry['refs'] as List).whereType<String>().take(8))ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.chat_bubble_outline,size:16),title:Text(localChats[ref.split(':').first]?['title']?.toString()??'Saved conversation no longer available',maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text('User message ${ref.split(':').last} · matched context')),
+      if(included is List)for(final entry in included.whereType<Map>().take(12))if(entry['refs'] is List)for(final ref in (entry['refs'] as List).whereType<String>().take(8))ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.chat_bubble_outline,size:16),title:Text(ref.startsWith('memory-')?(memorySources.where((s)=>'memory-'+s['id'].toString()==ref.split(':').first).map((s)=>s['name'].toString()).firstOrNull??'Removed personal source'):(localChats[ref.split(':').first]?['title']?.toString()??'Saved conversation no longer available'),maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(ref.startsWith('memory-')?'Personal document excerpt':'User message ${ref.split(':').last} · matched context')),
     ]);
   }
   Widget logo([double n=32])=>SvgPicture.asset('assets/ouroboros.svg',width:n,height:n);
@@ -705,7 +748,7 @@ class _WorkspaceState extends State<Workspace> {
     SwitchListTile(value:phoneFallback,onChanged:busy?null:(v)=>setState(()=>phoneFallback=v),title:const Text('Offline fallback'),subtitle:const Text('Only unsaved general chats; requires local phone model')),
     ListTile(title:const Text('Public web search'),subtitle:const Text('Normal · no key required · optional Brave'),onTap:busy?null:configureWeb),
     SwitchListTile(title:const Text('Recall saved chats'),subtitle:const Text('Include relevant earlier user messages in phone-local replies. Never sent to web search or Mac.'),value:savedRecall,onChanged:busy?null:(v){setState(()=>savedRecall=v);persist();}),
-    ListTile(title:const Text('Personal memory'),subtitle:const Text('Private on this phone'),onTap:busy?null:editMemory),
+    ListTile(title:const Text('Personal memory'),subtitle:Text(importingMemory?'Importing source…':'Profile, files and folders · private'),onTap:busy||importingMemory?null:editMemory),
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),
     ListTile(title:const Text('Stop voice'),onTap:stopVoice),

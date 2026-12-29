@@ -135,6 +135,83 @@ class ReminderReceiver: BroadcastReceiver() {
     }
 }
 class MainActivity: FlutterActivity() {
+    private var memoryPicker:MethodChannel.Result?=null
+    private var memoryFolder=false
+    private fun pickMemory(folder:Boolean,result:MethodChannel.Result){
+        if(memoryPicker!=null){result.error("MEMORY","Another source is being selected.",null);return}
+        memoryPicker=result;memoryFolder=folder
+        try{
+            val intent=if(folder) Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) else Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*"}
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivityForResult(intent,7011)
+        }catch(e:Exception){memoryPicker=null;result.error("MEMORY","Could not open Android file picker.",null)}
+    }
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=7011)return
+        val result=memoryPicker?:return
+        memoryPicker=null
+        val uri=data?.data
+        if(resultCode!=RESULT_OK||uri==null){result.success(null);return}
+        val folder=memoryFolder
+        nanoScope.launch {
+            try{result.success(withContext(Dispatchers.IO){readMemory(uri,folder)})}
+            catch(e:Exception){result.error("MEMORY","Source could not be imported. Existing memory was not changed.",null)}
+        }
+    }
+    private fun readMemory(uri:Uri,folder:Boolean):Map<String,Any>{
+        val nameCol=android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        val mimeCol=android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+        val idCol=android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID
+        val tree=if(folder)android.provider.DocumentsContract.getTreeDocumentId(uri) else null
+        val root=if(tree!=null)android.provider.DocumentsContract.buildDocumentUriUsingTree(uri,tree) else uri
+        fun label(u:Uri):String=contentResolver.query(u,arrayOf(nameCol),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}?.take(160)?:"Selected source"
+        val name=label(root)
+        val docs=mutableListOf<Map<String,Any>>()
+        var chars=0;var totalBytes=0L;var skipped=0;var visited=0;var limited=false
+        val supported=setOf("pdf","docx","xlsx","txt","md","csv","tsv","jpg","jpeg","png","webp")
+        fun add(u:Uri,filename:String,relative:String){
+            if(filename.substringAfterLast('.').lowercase(Locale.ROOT) !in supported){skipped++;return}
+            if(docs.size>=24||chars>=360000||totalBytes>=128L*1024*1024){limited=true;return}
+            val temp=java.io.File.createTempFile("memory-", ".tmp",cacheDir)
+            try{
+                contentResolver.openInputStream(u)?.use{input->temp.outputStream().use{output->
+                    val buf=ByteArray(65536);var count=0L
+                    while(true){val n=input.read(buf);if(n<0)break;count+=n;totalBytes+=n;require(count<=64L*1024*1024&&totalBytes<=128L*1024*1024);output.write(buf,0,n)}
+                }}?:error("Unreadable file")
+                val extracted=LocalDocuments.extract(temp,filename)
+                val sections=mutableListOf<Map<String,String>>()
+                for(row in extracted["sections"] as List<*>){
+                    val item=row as Map<*,*>;val text=item["text"] as String
+                    val remaining=360000-chars
+                    if(remaining<=0){limited=true;break}
+                    val kept=text.take(remaining);if(kept.length!=text.length)limited=true
+                    sections.add(mapOf("location" to (item["location"] as String).take(160),"text" to kept));chars+=kept.length
+                }
+                if(sections.isNotEmpty())docs.add(mapOf("name" to relative.take(240),"sections" to sections,"truncated" to (extracted["truncated"]==true||limited)))
+            }catch(e:Exception){skipped++}
+            finally{temp.delete()}
+        }
+        fun walk(id:String,prefix:String,depth:Int){
+            if(depth>12){limited=true;return}
+            val children=android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(uri,id)
+            contentResolver.query(children,arrayOf(idCol,nameCol,mimeCol),null,null,null)?.use{c->
+                while(c.moveToNext()){
+                    if(++visited>1000||docs.size>=24||chars>=360000||totalBytes>=128L*1024*1024){limited=true;break}
+                    val child=c.getString(0);val file=c.getString(1)?:continue
+                    if(file.startsWith("."))continue
+                    val path=if(prefix.isEmpty())file else "$prefix/$file"
+                    if(c.getString(2)==android.provider.DocumentsContract.Document.MIME_TYPE_DIR)walk(child,path,depth+1)
+                    else add(android.provider.DocumentsContract.buildDocumentUriUsingTree(uri,child),file,path)
+                }
+            }?:error("Could not read folder")
+        }
+        if(folder)walk(tree!!,"",0) else add(root,name,name)
+        require(docs.isNotEmpty()){"No supported readable files"}
+        val id=java.security.MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
+        return mapOf("id" to id,"name" to name,"kind" to if(folder)"folder" else "file","documents" to docs,"skipped" to skipped,"limited" to limited,"updated" to System.currentTimeMillis())
+    }
+
     private var speech:SpeechRecognizer?=null
     private var speechResult:MethodChannel.Result?=null
     private var tts:TextToSpeech?=null
@@ -222,6 +299,7 @@ class MainActivity: FlutterActivity() {
                 when(call.method){
                     "nanoStatus","nanoDownload","nanoAnswer" -> nanoAction(call.method,call.arguments as? String,result)
                     "nanoVision" -> nanoAction(call.method,call.argument<String>("prompt"),result,call.argument<String>("path"))
+                    "pickMemory" -> pickMemory(call.arguments==true,result)
                     "extractDocument" -> {
                         val path=call.argument<String>("path")!!;val name=call.argument<String>("name")!!
                         nanoScope.launch {
