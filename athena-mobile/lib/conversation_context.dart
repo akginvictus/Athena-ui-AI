@@ -20,10 +20,11 @@ List<Map<String, String>> completedPhoneTurns(List<Map<String, dynamic>> rows) {
 /// Rebuildable on demand from the encrypted workspace: no second plaintext index.
 /// Only explicit opt-in, local, user-authored text is eligible; never model claims.
 class RecallCandidate {
-  RecallCandidate(this.text,this.refs,this.score,this.updated,this.order);
+  RecallCandidate(this.text,this.refs,this.score,this.updated,this.order,this.createdAt);
   final String text;
   final List<String> refs;
   final int score,updated,order;
+  final int? createdAt;
   String? excludedReason;
 }
 List<RecallCandidate> selectRecall(String query,List<Map<String,String>> history,List<Map<String,dynamic>> chats,{required String activeId,required bool enabled}) {
@@ -49,7 +50,7 @@ List<RecallCandidate> selectRecall(String query,List<Map<String,String>> history
       final key=sha256.convert(utf8.encode(text.toLowerCase().replaceAll(RegExp(r'\s+'),' '))).toString();
       final ref='$id:$i';final old=unique[key];
       if(old!=null){if(old.refs.length<8)old.refs.add(ref);continue;}
-      unique[key]=RecallCandidate(text,[ref],score,updated,i);
+      unique[key]=RecallCandidate(text,[ref],score,updated,i,row['createdAt'] is int?row['createdAt'] as int:null);
     }
   }
   final ranked=unique.values.toList()..sort((a,b){final score=b.score.compareTo(a.score);if(score!=0)return score;final date=b.updated.compareTo(a.updated);if(date!=0)return date;final order=b.order.compareTo(a.order);return order!=0?order:a.refs.first.compareTo(b.refs.first);});
@@ -57,7 +58,7 @@ List<RecallCandidate> selectRecall(String query,List<Map<String,String>> history
   // field name. Conflicting free-form statements remain visible as assertions.
   final corrections=<String,RecallCandidate>{};
   String? factKey(String text){final m=RegExp(r'^(?:correction:\s*)?([^:\n]{3,100}):\s*[^\n]+$',caseSensitive:false).firstMatch(text);return m?.group(1)?.trim().toLowerCase();}
-  bool newer(RecallCandidate a,RecallCandidate b)=>a.updated>b.updated||(a.updated==b.updated&&a.refs.first.split(':').first==b.refs.first.split(':').first&&a.order>b.order);
+  bool newer(RecallCandidate a,RecallCandidate b)=>a.refs.first.split(':').first==b.refs.first.split(':').first?a.order>b.order:(a.createdAt!=null&&b.createdAt!=null&&a.createdAt!>b.createdAt!);
   for(final c in ranked){final k=factKey(c.text);if(k!=null&&c.text.toLowerCase().startsWith('correction:')){final old=corrections[k];if(old==null||newer(c,old))corrections[k]=c;}}
   for(final c in ranked){final correction=corrections[factKey(c.text)];if(correction!=null&&correction!=c&&newer(correction,c))c.excludedReason='superseded_explicit_correction';}
   return ranked.take(12).toList();

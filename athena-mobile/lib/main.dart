@@ -372,7 +372,7 @@ class _WorkspaceState extends State<Workspace> {
 
     final provider=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Search the public web?'),content:SingleChildScrollView(child:Text('Only this query is sent to the chosen provider. No memory, attached documents or chat history.\n\n$q')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),if(key.isNotEmpty)TextButton(onPressed:()=>Navigator.pop(ctx,'brave'),child:const Text('Brave')),FilledButton(onPressed:()=>Navigator.pop(ctx,'normal'),child:const Text('Normal search'))]));
     if(provider==null||!mounted||paused)return;
-    final ticket=++generation;final clock=Stopwatch()..start();final turn=<String,dynamic>{'role':'user','content':q,'local':true};
+    final ticket=++generation;final clock=Stopwatch()..start();final turn=<String,dynamic>{'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch,'local':true};
     setState((){busy=true;streamReceived=false;messages.add(turn);input.clear();partial='Searching the public web…';});bottom();
     try{
       final result=await PublicSearch.search(q,provider=='brave'?key:'');
@@ -402,7 +402,7 @@ class _WorkspaceState extends State<Workspace> {
     if(file==null&&RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
     if(paused){toast('Athena is paused. Resume to continue.');return;}
     if(file==null&&RegExp(r'^(hi|hello|hey|good morning|good evening)[!. ]*$',caseSensitive:false).hasMatch(q)){
-      setState((){messages.add({'role':'user','content':q,'local':true});messages.add({'role':'assistant','content':'Hello! How can I help?','local':true,'warning':'Instant local greeting'});input.clear();});await persist();bottom();if(speakReplies)await speak('Hello! How can I help?');return;
+      setState((){messages.add({'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch,'local':true});messages.add({'role':'assistant','content':'Hello! How can I help?','local':true,'warning':'Instant local greeting'});input.clear();});await persist();bottom();if(speakReplies)await speak('Hello! How can I help?');return;
     }
     if(mode=='web'){if(file!=null){toast('Remove the attachment before public web search.');return;}await searchPublic(q);return;}
     final localMode=mode=='nano'||mode=='phone';
@@ -421,7 +421,7 @@ class _WorkspaceState extends State<Workspace> {
     if(mode=='phone'||mode=='nano')lastPhoneMode=mode;
     unawaited(stopVoice());
     final ticket=++generation;responseClock..reset()..start();
-    final turn=<String,dynamic>{'role':'user','content':q};
+    final turn=<String,dynamic>{'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch};
     setState((){busy=true;partial='';contextNote='';contextAudit=null;streamReceived=false;messages.add(turn);input.clear();});bottom();
     try {
       Map<String,dynamic> data;bool onPhone=false;

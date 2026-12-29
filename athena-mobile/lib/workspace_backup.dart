@@ -14,6 +14,7 @@ Map<String,dynamic> validatedWorkspace(String raw){
     for(final m in c['messages']){
       if(m is! Map||!['user','assistant','error'].contains(m['role'])||m['content'] is! String)throw const FormatException('Invalid message');
       for(final key in ['warning','engine','webQuestion']){if(m[key]!=null&&m[key] is! String)throw const FormatException('Invalid message metadata');}
+      if(m['createdAt']!=null&&(m['createdAt'] is! int||m['createdAt']<0))throw const FormatException('Invalid message timestamp');
       if(m['elapsedMs']!=null&&m['elapsedMs'] is! int)throw const FormatException('Invalid duration');
       if(m['contextAudit']!=null){
         final a=m['contextAudit'];
