@@ -76,7 +76,7 @@ class ContextManifest {
   final int firstTurn, totalTurns, estimatedBytes, byteBudget;
   final bool compressed;
   final List<String> included,excluded;
-  Map<String,dynamic> toJson()=>{'schema_version':1,'estimated_bytes':estimatedBytes,'byte_budget':byteBudget,'count_method':'utf8_json_bytes','omitted_turns':omittedTurns,'omission_reason':omissionReason,'included':included,'excluded':excluded};
+  Map<String,dynamic> toJson()=>{'schema_version':1,'estimated_bytes':estimatedBytes,'byte_budget':byteBudget,'count_method':'utf8_json_bytes','first_complete_turn':firstTurn,'total_turns':totalTurns,'omitted_turns':omittedTurns,'omission_reason':omissionReason,'included':included,'excluded':excluded};
   int get omittedTurns => firstTurn;
   String get omissionReason => compressed ? 'extractive_recovery' : omittedTurns == 0 ? 'none' : 'input_budget';
 }
@@ -95,13 +95,17 @@ ContextManifest packContext(String policy, String question, List<Map<String,Stri
   var current = {'role':'user','content':question};
   int cost(List<Map<String,String>> rows) => utf8.encode(jsonEncode(rows)).length;
   var used = cost([system,current]);
-  if (used > byteBudget) throw StateError('Question or memory exceeds the local input budget.');
+  if (used > byteBudget) throw StateError('Your message is too long for this model. Shorten it or attach a document.');
   // Reserve recent history first, but protect a small capped recall allowance.
   final included=<String>[],excluded=<String>[];
   final selected=<Map<String,String>>[];
   final seen=<String>{};
   final ranked=[...candidates]..sort((a,b){final score=b.score.compareTo(a.score);if(score!=0)return score;final date=b.updated.compareTo(a.updated);return date!=0?date:a.id.compareTo(b.id);});
-  final recallBudget=((byteBudget-used)*0.32).floor().clamp(0,1200).toInt();
+  final spare=byteBudget-used;
+  final lastPair=history.isEmpty?0:cost(history.sublist(history.length-2));
+  // Never sacrifice a newest pair that would otherwise fit for optional recall.
+  final extra=lastPair<=spare?spare-lastPair:spare;
+  final recallBudget=(spare*0.32).floor().clamp(0,1200).clamp(0,extra).toInt();
   final baseUsed=used;
   for(final entry in ranked){
     if(!seen.add(entry.text.trim())){excluded.add('${entry.id}:duplicate');continue;}

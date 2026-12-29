@@ -41,6 +41,12 @@ void main(){
   ContextManifest? manifest;final wire=nanoPrompt('What was my Otopark experience?',[],profile,onContext:(m)=>manifest=m);
   expect(wire,contains('40k MAU'));expect(utf8.encode(wire).length,lessThanOrEqualTo(5200));expect(manifest!.included,contains('profile:1'));
  });
+ test('optional memory cannot displace a full immediately preceding answer',(){
+  final answer=List.filled(2300,'x').join();
+  final history=[{'role':'user','content':'Explain Orion'},{'role':'assistant','content':answer}];
+  final packed=packContext(phonePolicy,'Summarise it',history,byteBudget:3000,candidates:[const RecallCandidate('a','Orion budget EUR 23,750',100)]);
+  expect(packed.messages.any((x)=>x['content']==answer),true);expect(packed.compressed,false);expect(packed.estimatedBytes,lessThanOrEqualTo(3000));
+ });
  test('duplicate candidate content is only packed once and reported',(){
   final p=packContext(phonePolicy,'Orion?',[],byteBudget:3000,candidates:[const RecallCandidate('a','Orion budget 23,750',100),const RecallCandidate('b','Orion budget 23,750',100)]);
   expect(p.included.length,1);expect(p.excluded.single,contains(':duplicate'));
