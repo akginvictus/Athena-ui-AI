@@ -55,7 +55,7 @@ class _AthenaActivityState extends State<AthenaActivity> with SingleTickerProvid
   @override void initState(){super.initState();anim=AnimationController(vsync:this,duration:const Duration(milliseconds:2400));}
   @override void didChangeDependencies(){super.didChangeDependencies();if(MediaQuery.disableAnimationsOf(context)){anim.stop();anim.value=0;}else{anim.repeat();}}
   @override void dispose(){anim.dispose();super.dispose();}
-  @override Widget build(BuildContext context)=>RotationTransition(turns:anim,child:SvgPicture.asset('assets/ouroboros.svg',width:30,height:30));
+  @override Widget build(BuildContext context)=>RotationTransition(turns:Tween<double>(begin:0,end:-1).animate(anim),child:SvgPicture.asset('assets/ouroboros.svg',width:30,height:30));
 }
 class Workspace extends StatefulWidget {
   const Workspace({super.key});
@@ -73,8 +73,11 @@ class _WorkspaceState extends State<Workspace> {
   bool phoneConfirmed=false, phoneChecking=false;
   String partial='';
   String contextNote='';
-  void noteContext(ContextManifest m){if(m.compressed||m.omittedTurns>0)contextNote=m.compressed?'Earlier reply compressed to excerpts; original preserved.':'Earlier turns selected to fit model context; original preserved.';}
-  String compileNano(String question,List<Map<String,String>> history,String profile)=>nanoPrompt(question,history,profile,onContext:noteContext);
+  bool savedRecall=false;
+  Map<String,dynamic>? contextAudit;
+  List<RecallCandidate> recallFor(String question,List<Map<String,String>> history)=>selectRecall(question,history,localChats.values.toList(),activeId:session,enabled:savedRecall);
+  void noteContext(ContextManifest m){contextAudit=m.audit;if(m.compressed||m.omittedTurns>0)contextNote=m.compressed?'Earlier reply compressed to excerpts; original preserved.':'Earlier turns selected to fit model context; original preserved.';}
+  String compileNano(String question,List<Map<String,String>> history,String profile)=>nanoPrompt(question,history,profile,onContext:noteContext,recall:recallFor(question,history));
   bool streamReceived=false;
   String lastPhoneMode='nano';
   final localChats=<String,Map<String,dynamic>>{};
@@ -95,7 +98,7 @@ class _WorkspaceState extends State<Workspace> {
     if(!workspaceReady)return;
     if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages.map((x)=>Map<String,dynamic>.from(x)).toList(),'updated':DateTime.now().millisecondsSinceEpoch};
     try{
-      final raw=jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth});
+      final raw=jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth});
       if(raw.length>1500000)throw StateError('Storage limit');
       await native.invokeMethod('storeWorkspace',raw);
     }catch(_){toast('Phone storage is full or unavailable. Export or delete old chats before continuing.');}
@@ -106,7 +109,7 @@ class _WorkspaceState extends State<Workspace> {
       if(raw!=null){
         final data=jsonDecode(raw) as Map;
         for(final row in (data['chats'] as List? ?? [])){final c=Map<String,dynamic>.from(row);localChats[c['id'] as String]=c;}
-        memory=(data['memory'] as String? ?? '');speakReplies=data['speak']==true;
+        memory=(data['memory'] as String? ?? '');savedRecall=data['savedRecall']==true;speakReplies=data['speak']==true;
         phoneSelected=(data['councilMembers'] as List? ?? []).whereType<String>().take(4).toList();councilSynth=data['councilSynth'] as String? ?? 'nano';
         final active=data['active'] as String?;
         if(active!=null&&localChats.containsKey(active)){session=active;messages=(localChats[active]!['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();}
@@ -145,7 +148,7 @@ class _WorkspaceState extends State<Workspace> {
         toast('Backup restored. Pairing and reminders were not changed.');
       }else{
         if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages,'updated':DateTime.now().millisecondsSinceEpoch};
-        final data=validatedWorkspace(jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth}));
+        final data=validatedWorkspace(jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth}));
         final bytes=await native.invokeMethod<Uint8List>('encryptWorkspace',{'workspace':jsonEncode(data),'password':password});
         if(bytes==null||!mounted)return;
         final path=await FilePicker.platform.saveFile(dialogTitle:'Save encrypted Athena backup',fileName:'Athena-backup.athena',bytes:bytes);
@@ -218,7 +221,7 @@ class _WorkspaceState extends State<Workspace> {
         final x=await native.invokeMethod<String>('nanoAnswer',compileNano(question,history,memory));
         if(x==null||x.trim().isEmpty)throw StateError('No Nano answer');return x;
       }
-      return engine.answer(question,history,selected:catalog.firstWhere((m)=>m.key==id),catalog:catalog,memory:memory,keepWarm:false);
+      return engine.answer(question,history,selected:catalog.firstWhere((m)=>m.key==id),catalog:catalog,memory:memory,keepWarm:false,recall:recallFor(question,history));
     }
     final results=<String,String>{};final failed=<String>[];
     for(final id in members){
@@ -419,7 +422,7 @@ class _WorkspaceState extends State<Workspace> {
     unawaited(stopVoice());
     final ticket=++generation;responseClock..reset()..start();
     final turn=<String,dynamic>{'role':'user','content':q};
-    setState((){busy=true;partial='';contextNote='';streamReceived=false;messages.add(turn);input.clear();});bottom();
+    setState((){busy=true;partial='';contextNote='';contextAudit=null;streamReceived=false;messages.add(turn);input.clear();});bottom();
     try {
       Map<String,dynamic> data;bool onPhone=false;
       final isImage=file!=null&&RegExp(r'\.(png|jpe?g|webp)$',caseSensitive:false).hasMatch(file.name);
@@ -446,7 +449,7 @@ class _WorkspaceState extends State<Workspace> {
           if(ticket!=generation||!mounted)throw StateError('Cancelled');
           final choice=phoneChoice??(found.isEmpty?null:found.first);
           if(choice==null)throw StateError('Choose an installed phone model.');
-          try{final answer=await engine.answer(q,phoneHistory,selected:choice,catalog:found,memory:memory,imagePath:image.path,onContext:noteContext);
+          try{final answer=await engine.answer(q,phoneHistory,selected:choice,catalog:found,memory:memory,imagePath:image.path,onContext:noteContext,recall:recallFor(q,phoneHistory));
             data={'answer':answer,'warning':'${choice.label} · local visual input'};}
           on UnsupportedError {
             if(ticket!=generation)throw StateError('Cancelled');
@@ -483,7 +486,7 @@ class _WorkspaceState extends State<Workspace> {
       if(!mounted||ticket!=generation)return;
       responseClock.stop();
       if(data['answer'] is! String || (data['answer'] as String).trim().isEmpty)throw StateError('Model returned no answer.');
-      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
+      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&!phoneCouncil&&contextAudit!=null)'contextAudit':contextAudit,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
       await persist();if(speakReplies&&ticket==generation)await speak(data['answer'].toString());
     }catch(e){if(mounted&&ticket==generation)setState((){messages.remove(turn);input.text=q;if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
     finally {if(mounted&&ticket==generation){responseClock.stop();setState((){busy=false;partial='';});phoneRequest=null;bottom();}}
@@ -555,7 +558,7 @@ class _WorkspaceState extends State<Workspace> {
     final choice=previous==null?found.first:found.firstWhere((m)=>m.key==previous,orElse:()=>throw StateError('Selected model no longer available'));
     setState((){phoneModels=found;phoneChoice=choice;});
     final buffer=StringBuffer();
-    final answer=await engine.answer(q,history,selected:choice,catalog:found,memory:memory,short:q.length<50,onContext:noteContext,onDelta:(delta){
+    final answer=await engine.answer(q,history,selected:choice,catalog:found,memory:memory,short:q.length<50,onContext:noteContext,recall:recallFor(q,history),onDelta:(delta){
       buffer.write(delta);
       final now=DateTime.now().millisecondsSinceEpoch;
       if(ticket==generation&&mounted&&now-lastPaint>85){lastPaint=now;setState((){partial=buffer.toString();streamReceived=true;});bottom();}
@@ -647,6 +650,15 @@ class _WorkspaceState extends State<Workspace> {
     final now=DateTime.now();final next=DateTime(now.year,now.month,now.day+1,9);
     await taskDialog(draft:ReminderDraft('Daily review: check priorities and upcoming reminders',next,true));
   }
+  Widget contextDetails(Map audit){
+    final included=audit['recallIncluded'];final excluded=audit['recallExcluded'];
+    return ExpansionTile(tilePadding:EdgeInsets.zero,childrenPadding:const EdgeInsets.only(bottom:8),title:const Text('How Athena answered'),children:[
+      ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${audit['model']} · local context'),subtitle:Text('${audit['estimatedBytes']} / ${audit['byteBudget']} UTF-8 bytes (not model tokens)')),
+      ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${audit['totalTurns']} earlier turns · ${audit['omittedTurns']} outside recent window'),subtitle:Text(audit['compressed']==true?'Earlier reply excerpted; original preserved.':'Original recent turns preserved.')),
+      ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text('${included is List?included.length:0} saved statements selected · ${excluded is List?excluded.length:0} not selected'),subtitle:const Text('Saved statements are not independently verified.')),
+      if(included is List)for(final entry in included.whereType<Map>().take(12))if(entry['refs'] is List)for(final ref in (entry['refs'] as List).whereType<String>().take(8))ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:const Icon(Icons.chat_bubble_outline,size:16),title:Text(localChats[ref.split(':').first]?['title']?.toString()??'Saved conversation no longer available',maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text('User message ${ref.split(':').last} · matched context')),
+    ]);
+  }
   Widget logo([double n=32])=>SvgPicture.asset('assets/ouroboros.svg',width:n,height:n);
   Widget pageTitle(String title,String subtitle)=>Padding(padding:const EdgeInsets.fromLTRB(22,24,22,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700)),const SizedBox(height:6),Text(subtitle,style:Theme.of(context).textTheme.bodyMedium)]));
   Widget chatView()=>Column(children:[
@@ -660,6 +672,7 @@ class _WorkspaceState extends State<Workspace> {
         if((m['sources'] as List?)?.isNotEmpty==true)ExpansionTile(title:const Text('Retrieved sources'),children:(m['sources'] as List).map((s)=>ListTile(dense:true,title:Text('${s['id']} · ${s['file']}',overflow:TextOverflow.ellipsis),subtitle:Text(s['location']??''))).toList()),
         if((m['warning'] as String? ?? '').isNotEmpty)Text(m['warning'],style:Theme.of(context).textTheme.bodySmall),
         if(m['web']==true)TextButton.icon(onPressed:busy?null:()=>summarizeWeb(m),icon:const Icon(Icons.summarize_outlined),label:const Text('Summarize on this phone')),
+        if(!user&&m['contextAudit'] is Map)contextDetails(m['contextAudit'] as Map),
         if(!user&&m['elapsedMs'] is int)Text('${(m['elapsedMs']/1000).toStringAsFixed(1)} s · ${m['engine']??'Local response'}',style:Theme.of(context).textTheme.labelSmall),
         if(!user)IconButton(tooltip:voiceActive?'Stop voice':'Read aloud',icon:Icon(voiceActive?Icons.stop_circle_outlined:Icons.volume_up_outlined,size:18),onPressed:voiceActive?stopVoice:()=>speak(m['content'] as String)),
         if(!user)IconButton(tooltip:'Copy answer',icon:const Icon(Icons.copy_outlined,size:18),onPressed:()async{await Clipboard.setData(ClipboardData(text:m['content'] as String));toast('Copied');})
@@ -691,6 +704,7 @@ class _WorkspaceState extends State<Workspace> {
     SwitchListTile(value:save,onChanged:busy?null:(v)async{if(messages.isNotEmpty){final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Start a new chat?'),content:const Text('The current unsaved conversation will not be carried over.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Continue'))]));if(ok!=true||!mounted)return;}setState((){save=v;session=chatId();messages=[];});},title:const Text('Save chats on Mac'),subtitle:const Text('New chats only · off by default')),
     SwitchListTile(value:phoneFallback,onChanged:busy?null:(v)=>setState(()=>phoneFallback=v),title:const Text('Offline fallback'),subtitle:const Text('Only unsaved general chats; requires local phone model')),
     ListTile(title:const Text('Public web search'),subtitle:const Text('Normal · no key required · optional Brave'),onTap:busy?null:configureWeb),
+    SwitchListTile(title:const Text('Recall saved chats'),subtitle:const Text('Include relevant earlier user messages in phone-local replies. Never sent to web search or Mac.'),value:savedRecall,onChanged:busy?null:(v){setState(()=>savedRecall=v);persist();}),
     ListTile(title:const Text('Personal memory'),subtitle:const Text('Private on this phone'),onTap:busy?null:editMemory),
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),

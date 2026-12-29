@@ -68,4 +68,20 @@ fileScope='now';assert.equal(relevantFiles(history,{temporary:false}),null);
 assert.equal(relevantFiles(history,{temporary:true}),null);
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """)
+    def test_scoped_recall_and_manifest(self):
+        self.run_js("""
+const assert=require('node:assert/strict');
+const $=()=>({value:'saved'}),webIntent=()=>null;
+const keywords=s=>new Set(s.toLowerCase().match(/[a-z0-9]+/g)||[]),hints=()=>new Set(),overlap=(t,s)=>[...t].filter(x=>keywords(s).has(x)).length,passages=(s)=>s;
+const item={id:'active',project:'p',temporary:false};
+const mk=(id,project,content)=>({id,project,messages:[{role:'user',content},{role:'assistant',content:'invented 999'}]});
+const store=[item,mk('a','p','Project Orion budget is 23750'),mk('b','p','Project Orion budget is 23750'),mk('wrong','q','Project Orion budget is 888'),mk('nebula','p','Project Nebula budget is 777')];
+"""+extract('cost','// Use a compact extract')+extract('referenceQuestion','function relevantFiles')+extract('priorNotes','function qwenText')+"""
+const history=[{role:'user',content:'Project Orion budget?'},{role:'assistant',content:''}];
+const job={item,message:{}};
+const result=recentMessages(history,{name:'test',persona:'Keep constraints'},job,512,8192);
+const wire=JSON.stringify(result);assert(wire.includes('23750'));assert(!wire.includes('888'));assert(!wire.includes('777'));assert(!wire.includes('999'));
+const m=job.message.info.contextManifest;assert.equal(m.included.length,1);assert.deepEqual(m.included[0].refs,['a:0','b:0']);assert(!JSON.stringify(m).includes('23750'));
+assert.equal(m.countMethod,'estimated_before_evidence');assert.equal(m.outputReserved,512);
+""")
 if __name__=='__main__':unittest.main()
