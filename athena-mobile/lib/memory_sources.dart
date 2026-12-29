@@ -33,7 +33,7 @@ List<RecallCandidate> memoryCandidates(String question,List<Map<String,String>> 
       for(final section in doc['sections'] as List){
         final ref='memory-${source['id']}:${order++}';
         final body=section['text'] as String;
-        final hits=terms.intersection(contextTerms(body+' '+doc['name'].toString())).length;
+        final hits=terms.intersection(contextTerms(body)).length;
         if(hits==0)continue;
         final excerpt=extractContext(body,query,240);
         if(!seen.add(excerpt))continue;

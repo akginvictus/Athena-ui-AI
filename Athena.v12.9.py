@@ -7331,7 +7331,7 @@ class AthenaNext(LiveKnowledge):
             result=self.query(query,ids,limit=4,agent=False)
             # Avoid attaching unrelated semantic matches to ordinary conversations.
             terms=set(k_words(query))-{'what','which','tell','about','please','my','me','is','the','have','does'}
-            return {'sources':[r for r in result['sources'] if terms.intersection(k_words(r['text']+' '+r['file']))]}
+            return {'sources':[r for r in result['sources'] if terms.intersection(k_words(r['text']))]}
     def dispatch(self,payload):
         action=payload.get('action')
         if action=='memory_status':return {'sources':self.memory_sources()}
