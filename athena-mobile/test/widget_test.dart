@@ -1,10 +1,47 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/main.dart';
+import 'package:athena_mobile/exact_math.dart';
 import 'package:athena_mobile/gateway.dart';
 import 'package:athena_mobile/web_search.dart';
 void main(){
+  test('exact numeric contract matches desktop',(){
+    expect(exactMath('100 + 70'),'170');
+    expect(exactMath('1 8 who is bigger'),'8 is larger.');
+    expect(exactMath('Which is larger, -2 or -8?'),'-2 is larger.');
+    expect(exactMath('Compare that with 8'),isNull);
+    expect(exactMath('1+2 and search web'),isNull);
+  });
+  testWidgets('Talk uses current chat and drops cancelled recognition', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    final pending=Completer<String?>(); int listens=0; int speaks=0; String? saved;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='loadWorkspace')return saved;
+      if(call.method=='storeWorkspace'){saved=call.arguments as String;return null;}
+      if(call.method=='tasks')return '[]';
+      if(call.method=='listen'){listens++;return listens==1?'hello':await pending.future;}
+      if(call.method=='speak'){speaks++;return 'offline UK';}
+      if(call.method=='voicePlaying')return false;
+      return null;
+    });
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('Talk'));await tester.pumpAndSettle();
+    expect(find.text('Ready to talk'),findsOneWidget);
+    await tester.tap(find.byTooltip('Start voice turn'));await tester.pump();
+    await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+    expect(speaks,1);expect(saved,contains('Hello! How can I help?'));
+    await tester.tap(find.byTooltip('Start voice turn'));await tester.pump();
+    expect(find.text('Listening…'),findsOneWidget);
+    await tester.tap(find.byTooltip('End voice'));await tester.pumpAndSettle();
+    pending.complete('stale voice');await tester.pumpAndSettle();
+    expect(saved,isNot(contains('stale voice')));
+    expect(find.text('Hello! How can I help?',findRichText:true),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   test('private IPv4 and exact certificate fingerprint required',(){
     final fingerprint=List.filled(64,'a').join();
     expect(Gateway.parse('{"url":"https://100.64.1.2:18443","fingerprint":"$fingerprint"}').url,'https://100.64.1.2:18443');
@@ -110,7 +147,7 @@ void main(){
       expect(find.text('Athena'),findsOneWidget);
       expect(find.text('What can I do for you?'),findsOneWidget);
       expect(tester.takeException(),isNull);
-      await tester.tap(find.text('Life').last);await tester.pumpAndSettle();
+      await tester.tap(find.text('Hub').last);await tester.pumpAndSettle();
       expect(find.text('New reminder'),findsOneWidget);
       await tester.tap(find.text('New reminder'));await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField),'Test reminder');

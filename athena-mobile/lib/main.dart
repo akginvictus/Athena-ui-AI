@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'gateway.dart';
 import 'reminder_parser.dart';
+import 'exact_math.dart';
 import 'phone_model.dart';
 import 'conversation_context.dart';
 import 'document_context.dart';
@@ -48,7 +49,8 @@ class _AthenaStartupState extends State<AthenaStartup>{
   }
 }
 class AthenaActivity extends StatefulWidget {
-  const AthenaActivity({super.key});
+  const AthenaActivity({super.key,this.size=30});
+  final double size;
   @override State<AthenaActivity> createState()=>_AthenaActivityState();
 }
 class _AthenaActivityState extends State<AthenaActivity> with SingleTickerProviderStateMixin{
@@ -56,13 +58,14 @@ class _AthenaActivityState extends State<AthenaActivity> with SingleTickerProvid
   @override void initState(){super.initState();anim=AnimationController(vsync:this,duration:const Duration(milliseconds:2400));}
   @override void didChangeDependencies(){super.didChangeDependencies();if(MediaQuery.disableAnimationsOf(context)){anim.stop();anim.value=0;}else{anim.repeat();}}
   @override void dispose(){anim.dispose();super.dispose();}
-  @override Widget build(BuildContext context)=>RotationTransition(turns:Tween<double>(begin:0,end:-1).animate(anim),child:SvgPicture.asset('assets/ouroboros.svg',width:30,height:30));
+  @override Widget build(BuildContext context)=>RotationTransition(turns:Tween<double>(begin:0,end:-1).animate(anim),child:SvgPicture.asset('assets/ouroboros.svg',width:widget.size,height:widget.size));
 }
 class Workspace extends StatefulWidget {
   const Workspace({super.key});
   @override State<Workspace> createState() => _WorkspaceState();
 }
-class _WorkspaceState extends State<Workspace> {
+class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
+  bool foreground=true;
   final input = TextEditingController(), pair = TextEditingController();
   final scroll = ScrollController();
   Gateway? gateway; bool busy = false, connecting = false, online = false, save = false, phoneFallback = false;
@@ -92,7 +95,9 @@ class _WorkspaceState extends State<Workspace> {
   void clearAttachmentContext(){setState((){for(final row in messages){if(row['document'] is Map)row['documentActive']=false;}localImage=null;imageSession=null;});persist();}
   String? imageSession;
   bool voiceActive=false;
-  int voiceTicket=0;
+  int voiceTicket=0, listenTicket=0;
+  bool talkMuted=false;
+  String talkCaption='';
   Timer? speechPoll;
   final responseClock=Stopwatch();
   bool workspaceReady=false, speakReplies=false, listening=false, sidebar=false;
@@ -219,21 +224,57 @@ class _WorkspaceState extends State<Workspace> {
     }catch(_){toast('Enable memory sharing on your Mac first.');}
   }
   Future<void> stopVoice()async{
-    voiceTicket++;speechPoll?.cancel();if(mounted)setState(()=>voiceActive=false);
+    voiceTicket++;listenTicket++;speechPoll?.cancel();if(mounted)setState((){voiceActive=false;listening=false;});
     try{await native.invokeMethod('stopVoice');}catch(_){}
   }
   Future<void> speak(String text)async{
-    await stopVoice();if(!mounted)return;
+    await stopVoice();if(!mounted||!foreground)return;
     final id=++voiceTicket;setState(()=>voiceActive=true);
     try{await native.invokeMethod<String>('speak',text);if(id!=voiceTicket||!mounted)return;speechPoll=Timer.periodic(const Duration(milliseconds:500),(timer)async{try{final playing=await native.invokeMethod<bool>('voicePlaying');if(playing==false&&mounted&&id==voiceTicket){timer.cancel();setState(()=>voiceActive=false);}}catch(_){timer.cancel();}});}
     catch(_){if(mounted&&id==voiceTicket){setState(()=>voiceActive=false);toast('Offline British English voice unavailable. Install an English (UK) voice in Android text-to-speech settings.');}}
   }
-  Future<void> listen()async{
-    if(busy||listening||paused)return;
+  Future<void> listen({bool talk=false})async{
+    if(busy||listening||paused||!workspaceReady||!foreground)return;
+    if(talk&&(input.text.trim().isNotEmpty||attachment!=null)){toast('Send or clear your draft in Ask first.');return;}
+    await stopVoice();if(!mounted||!foreground||(talk&&page!=1))return;
+    final id=++listenTicket;
     setState(()=>listening=true);
-    try{final result=await native.invokeMethod<String>('listen');if(mounted&&result!=null&&result.isNotEmpty){input.text=result;if(speakReplies)await send();}}
-    catch(_){toast('Offline recognition unavailable or microphone permission required.');}
-    finally{if(mounted)setState(()=>listening=false);}
+    try{
+      final result=await native.invokeMethod<String>('listen');
+      if(!mounted||id!=listenTicket)return;
+      setState(()=>listening=false);
+      if(result!=null&&result.trim().isNotEmpty){
+        input.text=result;
+        if(talk)setState(()=>talkCaption=result);
+        if(talk||speakReplies)await send();
+      }
+    }catch(e){if(mounted&&id==listenTicket)toast(e is PlatformException?e.message??'Offline recognition unavailable.':'Offline recognition unavailable or microphone permission required.');}
+    finally{if(mounted&&id==listenTicket)setState(()=>listening=false);}
+  }
+  bool get shouldSpeak=>foreground&&(!talkMuted&&page==1||speakReplies&&page!=1);
+  void navigate(int next){
+    if(page==next)return;
+    if(page==1){if(busy)stopWaiting();else unawaited(stopVoice());}
+    setState(()=>page=next);
+  }
+  Widget talkView(){
+    final state=listening?'Listening…':busy?'Thinking…':voiceActive?'Speaking…':'Ready to talk';
+    final active=listening||busy||voiceActive;
+    final answer=messages.isNotEmpty&&messages.last['role']=='assistant'?messages.last['content'].toString():talkCaption;
+    return Container(color:const Color(0xff11131c),child:SafeArea(child:LayoutBuilder(builder:(ctx,c)=>Center(child:SingleChildScrollView(padding:const EdgeInsets.all(20),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextButton(onPressed:active?null:modeSheet,child:Text('Talk · $modeLabel',textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70))),
+      const SizedBox(height:24),
+      Container(width:180,height:180,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const RadialGradient(colors:[Color(0xff333957),Color(0xff11131c)]),boxShadow:const [BoxShadow(color:Color(0x665c82fa),blurRadius:35,spreadRadius:2)]),child:Stack(alignment:Alignment.center,children:[if(active)const AthenaActivity(size:156)else logo(156),const Icon(Icons.graphic_eq,color:Color(0xffa4defd),size:58)])),
+      const SizedBox(height:24),Text(state,style:const TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.w600)),
+      const SizedBox(height:8),const Text('Tap the microphone for each turn. Offline recognition only.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white70)),
+      if(answer.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:16),child:SelectableText(answer,maxLines:8,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white))),
+      const SizedBox(height:12),Wrap(alignment:WrapAlignment.center,spacing:12,runSpacing:12,children:[
+        IconButton.filled(tooltip:'Start voice turn',onPressed:active||paused?null:()=>listen(talk:true),icon:const Icon(Icons.mic)),
+        IconButton.filledTonal(tooltip:talkMuted?'Unmute replies':'Mute replies',onPressed:(){setState(()=>talkMuted=!talkMuted);if(talkMuted&&voiceActive)unawaited(stopVoice());},icon:Icon(talkMuted?Icons.volume_off:Icons.volume_up)),
+        IconButton.filledTonal(tooltip:'Pause voice turn',onPressed:active?(){if(busy)stopWaiting();else unawaited(stopVoice());}:null,icon:const Icon(Icons.pause)),
+        IconButton.filled(style:IconButton.styleFrom(backgroundColor:const Color(0xffdb424d)),tooltip:'End voice',onPressed:()=>navigate(0),icon:const Icon(Icons.call_end))
+      ])
+    ])))))));
   }
   void openSidebar(){setState(()=>sidebar=true);}
   Widget conversations(){
@@ -356,8 +397,12 @@ class _WorkspaceState extends State<Workspace> {
   String mode = 'general', model = '', session = chatId(), status = 'Not paired', deviceId = '';
   List<String> models = [], selected = [];
   List<Map<String,dynamic>> messages = [], tasks = [], chats = [];
-  @override void initState() {super.initState(); load();}
-  @override void dispose() {speechPoll?.cancel();phoneRequest?.cancel();gateway?.cancel();input.dispose(); pair.dispose();scroll.dispose();super.dispose();}
+  @override void initState() {super.initState();WidgetsBinding.instance.addObserver(this);load();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){
+    foreground=state==AppLifecycleState.resumed;
+    if(state==AppLifecycleState.paused||state==AppLifecycleState.detached){if(page==1&&busy)stopWaiting();else unawaited(stopVoice());}
+  }
+  @override void dispose() {WidgetsBinding.instance.removeObserver(this);listenTicket++;voiceTicket++;unawaited(native.invokeMethod<void>('stopVoice').catchError((_){}));speechPoll?.cancel();phoneRequest?.cancel();gateway?.cancel();input.dispose(); pair.dispose();scroll.dispose();super.dispose();}
   Future<void> load() async {
     await loadWorkspace();
     try {
@@ -439,13 +484,19 @@ class _WorkspaceState extends State<Workspace> {
     finally{if(mounted&&ticket==generation){setState((){busy=false;partial='';});phoneRequest=null;}}
   }
   Future<void> send() async {
+    final talkOrigin=page==1;
     final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||!workspaceReady)return;
     final draft=file==null?parseReminder(q,DateTime.now()):null;
     if(draft!=null){await taskDialog(draft:draft);return;}
     if(file==null&&RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
     if(paused){toast('Athena is paused. Resume to continue.');return;}
+    final exact=file==null&&activeDocument==null&&['nano','phone'].contains(mode)?exactMath(q):null;
+    if(exact!=null){
+      setState((){messages.add({'role':'user','content':q,'local':true});messages.add({'role':'assistant','content':exact,'local':true,'engine':'Athena · exact calculation','elapsedMs':0});input.clear();});
+      await persist();bottom();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak)await speak(exact);return;
+    }
     if(file==null&&RegExp(r'^(hi|hello|hey|good morning|good evening)[!. ]*$',caseSensitive:false).hasMatch(q)){
-      setState((){messages.add({'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch,'local':true});messages.add({'role':'assistant','content':'Hello! How can I help?','local':true,'warning':'Instant local greeting'});input.clear();});await persist();bottom();if(speakReplies)await speak('Hello! How can I help?');return;
+      setState((){messages.add({'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch,'local':true});messages.add({'role':'assistant','content':'Hello! How can I help?','local':true,'warning':'Instant local greeting'});input.clear();});await persist();bottom();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak)await speak('Hello! How can I help?');return;
     }
     if(mode=='web'){if(file!=null){toast('Remove the attachment before public web search.');return;}await searchPublic(q);return;}
     final localMode=mode=='nano'||mode=='phone';
@@ -530,7 +581,7 @@ class _WorkspaceState extends State<Workspace> {
       responseClock.stop();
       if(data['answer'] is! String || (data['answer'] as String).trim().isEmpty)throw StateError('Model returned no answer.');
       setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&!phoneCouncil&&contextAudit!=null)'contextAudit':contextAudit,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
-      await persist();if(speakReplies&&ticket==generation)await speak(data['answer'].toString());
+      await persist();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak&&ticket==generation)await speak(data['answer'].toString());
     }catch(e){if(mounted&&ticket==generation)setState((){messages.remove(turn);input.text=q;if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
     finally {if(mounted&&ticket==generation){responseClock.stop();setState((){busy=false;partial='';});phoneRequest=null;bottom();}}
   }
@@ -721,13 +772,16 @@ class _WorkspaceState extends State<Workspace> {
         if(!user)IconButton(tooltip:'Copy answer',icon:const Icon(Icons.copy_outlined,size:18),onPressed:()async{await Clipboard.setData(ClipboardData(text:m['content'] as String));toast('Copied');})
       ]))));
     })),
-    Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(children:[Row(children:[Flexible(child:TextButton.icon(onPressed:busy?null:modeSheet,icon:const Icon(Icons.expand_more,size:17),label:Text(modeLabel,overflow:TextOverflow.ellipsis))),const Spacer(),Flexible(child:Text(paused?'Paused':mode=='web'?'Public search':mode=='nano'?'On device':mode=='phone'?(phoneConfirmed?'Phone · ready':phoneChoice!=null&&phoneModels.isNotEmpty?'Model detected':'Setup required'):online?'Private · Mac':'Not connected',overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall))]),if(attachment==null&&(mode=='nano'||mode=='phone')&&(activeDocument!=null||(localImage!=null&&imageSession==session)))Align(alignment:Alignment.centerLeft,child:InputChip(label:const Text('Attachment context active'),onDeleted:busy?null:clearAttachmentContext)),if(attachment!=null)Align(alignment:Alignment.centerLeft,child:InputChip(label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:220),child:Text(attachment!.name,overflow:TextOverflow.ellipsis)),onDeleted:busy?null:()=>setState(()=>attachment=null))),
-    const SizedBox(height:8),Row(crossAxisAlignment:CrossAxisAlignment.end,children:[if(voiceActive)IconButton(tooltip:'Stop voice',onPressed:stopVoice,icon:const Icon(Icons.stop_circle_outlined)),IconButton(tooltip:'Attach document or photo',onPressed:busy?null:addAttachment,icon:const Icon(Icons.add_circle_outline)),Expanded(child:TextField(controller:input,enabled:!busy,maxLines:5,minLines:1,textInputAction:TextInputAction.newline,decoration:const InputDecoration(hintText:'Message Athena',contentPadding:EdgeInsets.symmetric(horizontal:17,vertical:13)))),IconButton(tooltip:'Voice input',onPressed:busy||listening?null:listen,icon:Icon(listening?Icons.hearing:Icons.mic_none)),IconButton.filled(onPressed:busy?stopWaiting:send,tooltip:busy?'Stop generation':'Send',icon:Icon(busy?Icons.stop_rounded:Icons.arrow_upward))])]))
+    Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(children:[Row(children:[Flexible(child:TextButton.icon(onPressed:busy?null:modeSheet,icon:const Icon(Icons.expand_more,size:17),label:Text(modeLabel,overflow:TextOverflow.ellipsis))),const Spacer(),Flexible(child:Text(paused?'Paused':mode=='web'?'Public search':phoneCouncil?'On this phone':mode=='nano'?'On device':mode=='phone'?(phoneConfirmed?'Phone · ready':phoneChoice!=null&&phoneModels.isNotEmpty?'Model detected':'Setup required'):online?'Private · Mac':'Not connected',overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall))]),if(attachment==null&&(mode=='nano'||mode=='phone')&&(activeDocument!=null||(localImage!=null&&imageSession==session)))Align(alignment:Alignment.centerLeft,child:InputChip(label:const Text('Attachment context active'),onDeleted:busy?null:clearAttachmentContext)),if(attachment!=null)Align(alignment:Alignment.centerLeft,child:InputChip(label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:220),child:Text(attachment!.name,overflow:TextOverflow.ellipsis)),onDeleted:busy?null:()=>setState(()=>attachment=null))),
+    const SizedBox(height:8),Row(crossAxisAlignment:CrossAxisAlignment.end,children:[if(voiceActive)IconButton(tooltip:'Stop voice',onPressed:stopVoice,icon:const Icon(Icons.stop_circle_outlined)),IconButton(tooltip:'Attach document or photo',onPressed:busy?null:addAttachment,icon:const Icon(Icons.add_circle_outline)),Expanded(child:TextField(controller:input,enabled:!busy,maxLines:5,minLines:1,textInputAction:TextInputAction.newline,decoration:const InputDecoration(hintText:'Message Athena',contentPadding:EdgeInsets.symmetric(horizontal:17,vertical:13)))),IconButton(tooltip:'Voice input',onPressed:busy||listening?null:()=>listen(),icon:Icon(listening?Icons.hearing:Icons.mic_none)),IconButton.filled(onPressed:busy?stopWaiting:send,tooltip:busy?'Stop generation':'Send',icon:Icon(busy?Icons.stop_rounded:Icons.arrow_upward))])]))
   ]);
-  Widget reminders()=>ListView(padding:const EdgeInsets.only(bottom:24),children:[pageTitle('Life','Your day at a glance.'), Padding(padding:const EdgeInsets.symmetric(horizontal:22,vertical:8),child:Text(tasks.isEmpty?'No upcoming reminders.': '${tasks.length} scheduled reminders',style:Theme.of(context).textTheme.titleMedium)),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:FilledButton.icon(onPressed:taskDialog,icon:const Icon(Icons.add),label:const Text('New reminder'))),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:OutlinedButton(onPressed:dailyReview,child:const Text('Daily review reminder'))),Padding(padding:const EdgeInsets.all(18),child:OutlinedButton(onPressed:()async{await native.invokeMethod('notificationSettings');await loadTasks();},child:const Text('Notification and alarm permissions'))),if(tasks.isEmpty)const Padding(padding:EdgeInsets.all(22),child:Text('No reminders yet.')),for(final t in tasks)ListTile(leading:Icon(t['daily']==true?Icons.repeat:Icons.notifications_none),title:Text(t['title']),subtitle:Text('${DateTime.fromMillisecondsSinceEpoch(t['time']).toLocal()} · ${t['exact']==true?'Exact requested':'Approximate'}'),trailing:IconButton(tooltip:'Delete reminder',icon:const Icon(Icons.delete_outline),onPressed:()async{final ok=await confirmDelete('Delete this reminder?');if(ok){await native.invokeMethod('deleteTask',t['id']);await loadTasks();}}))]);
+  List<Widget> reminderItems()=>[ Padding(padding:const EdgeInsets.symmetric(horizontal:22,vertical:8),child:Text(tasks.isEmpty?'No upcoming reminders.': '${tasks.length} scheduled reminders',style:Theme.of(context).textTheme.titleMedium)),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:FilledButton.icon(onPressed:taskDialog,icon:const Icon(Icons.add),label:const Text('New reminder'))),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:OutlinedButton(onPressed:dailyReview,child:const Text('Daily review reminder'))),Padding(padding:const EdgeInsets.all(18),child:OutlinedButton(onPressed:()async{await native.invokeMethod('notificationSettings');await loadTasks();},child:const Text('Notification and alarm permissions'))),if(tasks.isEmpty)const Padding(padding:EdgeInsets.all(22),child:Text('No reminders yet.')),for(final t in tasks)ListTile(leading:Icon(t['daily']==true?Icons.repeat:Icons.notifications_none),title:Text(t['title']),subtitle:Text('${DateTime.fromMillisecondsSinceEpoch(t['time']).toLocal()} · ${t['exact']==true?'Exact requested':'Approximate'}'),trailing:IconButton(tooltip:'Delete reminder',icon:const Icon(Icons.delete_outline),onPressed:()async{final ok=await confirmDelete('Delete this reminder?');if(ok){await native.invokeMethod('deleteTask',t['id']);await loadTasks();}}))];
   Future<bool> confirmDelete(String title,{String action='Delete'}) async => await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(title),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(action))]))??false;
-  Widget work()=>ListView(padding:const EdgeInsets.all(18),children:[
-    pageTitle('Work','Choose a task to get started.'),
+  Widget hub()=>ListView(padding:const EdgeInsets.all(18),children:[
+    pageTitle('Hub','Your day, tasks & knowledge'),
+    ...reminderItems(),
+    const SizedBox(height:16),const Text('Quick actions',style:TextStyle(fontSize:19,fontWeight:FontWeight.w600)),
+    Card(child:ListTile(leading:const Icon(Icons.memory),title:const Text('Personal memory'),subtitle:const Text('Files, folders and profile'),onTap:busy?null:editMemory)),
     for(final item in [('Knowledge',Icons.folder_open,'knowledge','Ask your authorised documents'),('Private research',Icons.travel_explore,'research','Investigate your local knowledge'),('Council',Icons.groups_outlined,'phoneCompare','Compare installed local models')])
       Card(clipBehavior:Clip.antiAlias,child:ListTile(leading:Icon(item.$2),title:Text(item.$1),subtitle:Text(item.$4),trailing:const Icon(Icons.chevron_right),onTap:busy?null:(){setState((){mode=item.$3;page=0;});if(phoneCouncil)modeSheet();})),
     const SizedBox(height:20),Row(children:[const Expanded(child:Text('Saved chats',style:TextStyle(fontSize:19,fontWeight:FontWeight.w600))),IconButton(tooltip:'Refresh chats',onPressed:gateway==null||paused?null:history,icon:const Icon(Icons.refresh))]),
@@ -762,15 +816,15 @@ class _WorkspaceState extends State<Workspace> {
     ]),
   ]);
   @override Widget build(BuildContext context){
-    final views=<Widget>[chatView(),work(),reminders(),settings()];
+    final views=<Widget>[chatView(),talkView(),hub(),settings()];
     return Scaffold(body:SafeArea(child:LayoutBuilder(builder:(context,constraints){
       if(sidebar&&constraints.maxWidth<600)return conversations();
       final wide=constraints.maxWidth>=600;
       if(wide)return Row(children:[
-        NavigationRail(selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),labelType:NavigationRailLabelType.all,leading:Padding(padding:const EdgeInsets.only(top:10,bottom:15),child:logo(38)),destinations:const [NavigationRailDestination(icon:Icon(Icons.chat_bubble_outline),label:Text('Ask')),NavigationRailDestination(icon:Icon(Icons.work_outline),label:Text('Work')),NavigationRailDestination(icon:Icon(Icons.event_note_outlined),label:Text('Life')),NavigationRailDestination(icon:Icon(Icons.settings_outlined),label:Text('Settings'))]),
+        NavigationRail(selectedIndex:page,onDestinationSelected:navigate,labelType:NavigationRailLabelType.all,leading:Padding(padding:const EdgeInsets.only(top:10,bottom:15),child:logo(38)),destinations:const [NavigationRailDestination(icon:Icon(Icons.chat_bubble_outline),label:Text('Ask')),NavigationRailDestination(icon:Icon(Icons.graphic_eq),label:Text('Talk')),NavigationRailDestination(icon:Icon(Icons.dashboard_outlined),label:Text('Hub')),NavigationRailDestination(icon:Icon(Icons.settings_outlined),label:Text('Settings'))]),
         const VerticalDivider(width:1),if(sidebar)SizedBox(width:250,child:conversations()),if(sidebar)const VerticalDivider(width:1),Expanded(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:840),child:views[page])))
       ]);
-      return Column(children:[Expanded(child:views[page]),NavigationBar(selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:const [NavigationDestination(icon:Icon(Icons.chat_bubble_outline),label:'Ask'),NavigationDestination(icon:Icon(Icons.work_outline),label:'Work'),NavigationDestination(icon:Icon(Icons.event_note_outlined),label:'Life'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'Settings')])]);
+      return Column(children:[Expanded(child:views[page]),NavigationBar(selectedIndex:page,onDestinationSelected:navigate,destinations:const [NavigationDestination(icon:Icon(Icons.chat_bubble_outline),label:'Ask'),NavigationDestination(icon:Icon(Icons.graphic_eq),label:'Talk'),NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Hub'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'Settings')])]);
     })));
   }
 }

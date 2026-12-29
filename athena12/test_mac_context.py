@@ -13,6 +13,14 @@ class BrowserContext(unittest.TestCase):
     def run_js(self,js):
         result=subprocess.run(['node','-'],input=js,text=True,capture_output=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stderr)
+    def test_exact_numeric_contract(self):
+        self.run_js("const assert=require('node:assert/strict');"+extract('exactMath','async function requestReply')+"""
+assert.equal(exactMath('100 + 70'), '170');
+assert.equal(exactMath('1 8 who is bigger'), '8 is larger.');
+assert.equal(exactMath('Which is larger, -2 or -8?'), '-2 is larger.');
+assert.equal(exactMath('Compare that with 8'),null);
+assert.equal(exactMath('1+2 and search web'),null);
+""")
     def test_completed_turns_with_missing_info(self):
         self.run_js("""
 const assert=require('node:assert/strict');

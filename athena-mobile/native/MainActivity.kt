@@ -228,8 +228,8 @@ class MainActivity: FlutterActivity() {
                 override fun onRmsChanged(r:Float){}
                 override fun onBufferReceived(b:ByteArray?){}
                 override fun onEndOfSpeech(){}
-                override fun onError(e:Int){speechResult?.error("VOICE","Offline speech recognition failed ($e).",null);speechResult=null;speech?.destroy();speech=null}
-                override fun onResults(b:Bundle?){speechResult?.success(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull());speechResult=null;speech?.destroy();speech=null}
+                override fun onError(e:Int){if(speechResult!==result)return;speechResult?.error("VOICE","Offline speech recognition failed ($e).",null);speechResult=null;speech?.destroy();speech=null}
+                override fun onResults(b:Bundle?){if(speechResult!==result)return;speechResult?.success(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull());speechResult=null;speech?.destroy();speech=null}
                 override fun onPartialResults(b:Bundle?){}
                 override fun onEvent(t:Int,b:Bundle?){}
             })
@@ -289,6 +289,12 @@ class MainActivity: FlutterActivity() {
             catch(_:Exception){result.error("NANO_UNAVAILABLE","Gemini Nano unavailable; check device, AICore and model download.",null)}
         }
     }
+    override fun onStop(){
+        voiceEpoch++;tts?.stop()
+        val pending=speechResult;speechResult=null
+        speech?.cancel();speech?.destroy();speech=null;pending?.success(null)
+        super.onStop()
+    }
     override fun onDestroy(){speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
 
     override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
@@ -322,7 +328,7 @@ class MainActivity: FlutterActivity() {
                     "listen" -> dictation(result)
                     "speak" -> say(call.arguments as String,result)
                     "voicePlaying" -> result.success(tts?.isSpeaking==true)
-                    "stopVoice" -> {voiceEpoch++;tts?.stop();speech?.cancel();speech?.destroy();speech=null;speechResult?.success(null);speechResult=null;result.success(null)}
+                    "stopVoice" -> {voiceEpoch++;tts?.stop();val pending=speechResult;speechResult=null;speech?.cancel();speech?.destroy();speech=null;pending?.success(null);result.success(null)}
                     "loadWebKey" -> result.success(Vault.get(this,"webKey"))
                     "storeWebKey" -> { val k=call.arguments as String;require(k.length<=256 && !k.contains('\n') && !k.contains('\r'));Vault.put(this,"webKey",if(k.isEmpty()) null else k);result.success(null) }
                     "loadPair" -> result.success(Vault.get(this,"pair"))
