@@ -80,6 +80,30 @@ void main(){
     expect(sent,contains('page 89'));expect(sent,contains('950000 euros'));expect(sent,contains('[D1]'));
     expect(tester.takeException(),isNull);
   });
+  testWidgets('saved personal fact reaches Nano from a different conversation', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    String? sent;String? persisted;
+    final saved=jsonEncode({'active':'new','chats':[
+      {'id':'old','title':'Project Orion','updated':1,'messages':[{'role':'user','content':'Remember fictional Project Orion budget EUR 23,750 and purple elephant.','local':true},{'role':'assistant','content':'Acknowledged','local':true}]},
+      {'id':'new','title':'New','updated':2,'messages':[]}
+    ],'memory':List.filled(8000,'x').join(),'speak':false});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='loadWorkspace')return saved;
+      if(call.method=='storeWorkspace'){persisted=call.arguments as String;return null;}
+      if(call.method=='nanoStatus')return 'available';
+      if(call.method=='nanoAnswer'){sent=call.arguments as String;return 'EUR 23,750 and purple elephant';}
+      if(call.method=='tasks')return '[]';
+      return null;
+    });
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('General chat'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Gemini Nano · on device'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'What is Project Orion budget?');
+    await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
+    expect(sent,contains('23,750'));expect(sent,contains('purple elephant'));expect(utf8.encode(sent!).length,lessThanOrEqualTo(5200));
+    expect(persisted,contains('contextManifest'));expect(persisted,contains('chat:old:0'));expect(tester.takeException(),isNull);
+  });
   testWidgets('single local Nano Council falls back without Mac and records actual model', (tester) async {
     tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
