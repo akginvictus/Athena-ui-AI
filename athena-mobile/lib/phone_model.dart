@@ -86,12 +86,14 @@ class PhoneModel {
     if(models.isEmpty)throw StateError('No local chat models detected.');
     return models.first.id;
   }
-  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const []}) async{
+  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const [],ContextManifest? prepared}) async{
     final models=catalog??await discover();
     if(models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
     final policy=phonePolicy+(memory.isEmpty?'':' User-provided personal context: '+memory);
-    final manifest=packContext(policy,q,history,byteBudget:chosen.provider==PhoneProvider.ollama?5200:3000,model:chosen.id,recall:recall);
+    final capacity=chosen.provider==PhoneProvider.ollama?5200:3000;
+    final manifest=prepared??packContext(policy,q,history,byteBudget:capacity,model:chosen.id,recall:recall);
+    if(utf8.encode(jsonEncode(manifest.messages)).length>capacity)throw StateError("Prepared context exceeds model budget.");
     onContext?.call(manifest);
     final messages=manifest.messages.map((m)=>Map<String,dynamic>.from(m)).toList();
     if(chosen.provider==PhoneProvider.ollama){

@@ -14,7 +14,7 @@ class Fake:
 
 class Tests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v12.4.py')
+    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v13.1.py')
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
@@ -163,6 +163,17 @@ class Tests(unittest.TestCase):
             self.assertEqual(ask({'Origin':'https://example.test'}),403)
             self.assertEqual(ask({'Host':'evil.test'}),403)
             self.assertEqual(ask({'Authorization':'Bearer wrong'}),401)
+            # All authenticated gateway routes reject wrong credentials before any work.
+            for route in ('models','profile','studio','chat','history','open','delete'):
+                with self.subTest(route=route):
+                    self.assertEqual(ask({'Authorization':'Bearer wrong'},'/v1/'+route),401)
+            self.assertEqual(ask({},'/v1/history'),200)
+            self.assertEqual(ask({},'/v1/open'),400)
+            self.assertEqual(ask({},'/v1/delete'),400)
+            self.assertEqual(ask({},'/v1/chat'),400)
+            self.assertEqual(ask({},'/v1/studio'),401)
+            self.assertEqual(ask({},'/v1/missing'),404)
+            self.assertEqual(ask({},'/v1/attachment'),400)
             import json,hashlib
             self.g.code='fresh';self.g.fingerprint=fp
             def pair(route,data):

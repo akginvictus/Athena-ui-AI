@@ -279,7 +279,8 @@ class Gateway:
             if model not in available:raise ValueError('Select an installed local chat model.')
             history=self.history(p,chat)[-6:] if save else body.get('history',[])
             if not isinstance(history,list) or len(history)>6 or any(not isinstance(x,dict) or set(x)!={'role','content'} or x['role'] not in ('user','assistant') or not isinstance(x['content'],str) or len(x['content'])>8000 for x in history):raise ValueError('Invalid conversation history.')
-            history=[{'role':x['role'],'content':x['content'][:800]} for x in history]
+            if mode not in ('compare','consensus'):
+                history=[{'role':x['role'],'content':x['content'][:800]} for x in history]
             sources=[];warning=''
             if mode in ('knowledge','research'):
                 lookup=lambda question:self.core.mcp_search(token,self.desktop_port,question,4)
@@ -398,7 +399,7 @@ def pairing_code(details):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--bind',required=False);parser.add_argument('--port',type=int,default=18443)
-    parser.add_argument('--desktop-port',type=int,default=18743);parser.add_argument('--core',type=Path,default=(ROOT/'Athena.v12.4.py' if (ROOT/'Athena.v12.4.py').is_file() else ROOT/'Athena.v12.3.py' if (ROOT/'Athena.v12.3.py').is_file() else ROOT/'Athena.v12.2.py' if (ROOT/'Athena.v12.2.py').is_file() else ROOT/'Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else ROOT/'Athena.v12.py'))
+    parser.add_argument('--desktop-port',type=int,default=18743);parser.add_argument('--core',type=Path,default=(ROOT/'Athena.v13.1.py' if (ROOT/'Athena.v13.1.py').is_file() else ROOT/'Athena.v13.0.py' if (ROOT/'Athena.v13.0.py').is_file() else ROOT/'Athena.v12.4.py' if (ROOT/'Athena.v12.4.py').is_file() else ROOT/'Athena.v12.3.py' if (ROOT/'Athena.v12.3.py').is_file() else ROOT/'Athena.v12.2.py' if (ROOT/'Athena.v12.2.py').is_file() else ROOT/'Athena.v12.1.py' if (ROOT/'Athena.v12.1.py').is_file() else ROOT/'Athena.v12.py'))
     parser.add_argument('--copy-pairing',action='store_true',help='Copy private connection code on macOS');parser.add_argument('--qr',action='store_true',help='Display QR if local qrcode package is installed')
     parser.add_argument('--profile',type=Path);parser.add_argument('--grant',action='append',default=[])
     parser.add_argument('--allow-media',action='store_true',help='Opt in to mobile local ComfyUI renders');parser.add_argument('--allow-private-lan',action='store_true');parser.add_argument('--revoke')

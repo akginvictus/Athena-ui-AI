@@ -3,7 +3,7 @@ import collections, json, pathlib, tempfile
 from mobile_gateway import load_core, ROOT
 
 def main():
-    core=load_core(ROOT/'Athena.v12.4.py')
+    core=load_core(ROOT/'Athena.v13.1.py')
     projects=['Orion','Zeus','Mercury','Venus','Neptune','Saturn','Apollo','Atlas','Helios','Gaia']
     scores=collections.defaultdict(lambda:[0,0])
     with tempfile.TemporaryDirectory() as d:

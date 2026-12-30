@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/phone_model.dart';
+import 'package:athena_mobile/council_context.dart';
 
 void main(){
   test('only installed chat-capable Ollama candidates are listed',(){
@@ -48,6 +49,9 @@ void main(){
       expect(posted!['model'],'qwen2.5:3b');
       expect(posted!['stream'],true);
       expect(paths,containsAllInOrder(['/api/tags','/api/show','/api/chat']));
+      final shared=councilContext('Question with [D1] evidence',[], 'No quota',[],5200);
+      await model.answer('Different fallback question',[],selected:qwen,catalog:found,prepared:shared);
+      expect(posted!['messages'],shared.messages);
       await expectLater(model.answer('private',[],selected:const LocalModel(PhoneProvider.ollama,'missing',0)),throwsStateError);
     }finally{await server.close(force:true);await listen.cancel();}
   });
