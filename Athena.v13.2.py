@@ -8171,7 +8171,7 @@ class KnowledgeTests(unittest.TestCase):
             def request(route,key,body='{}',method='POST',origin=None):
                 c=HTTPConnection('127.0.0.1',server.server_port,timeout=5)
                 try:
-                    c.request(method,route,body,{'Host':host,'Origin':origin or 'http://'+host,'X-Athena-Key':key,'Content-Type':'application/json'})
+                    c.request(method,route,None if method in ('GET','HEAD') else body,{'Host':host,'Origin':origin or 'http://'+host,'X-Athena-Key':key,'Content-Type':'application/json'})
                     r=c.getresponse();r.read();return r.status
                 finally:c.close()
             try:
