@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, athena-2.0-next, athena-mobile-next, athena-phone-next, athena-studio-next, athena-v12.2-next, athena-v12.3-next, athena-v12.4-next, athena-v13-context, athena-v13-foundation]
-    paths: ['athena-mobile/**', '.github/workflows/athena-mobile.yml']
+    paths: ['athena-mobile/**', 'Athena.v13.2.py', 'athena12/intelligence_benchmark.py', 'athena12/test_mac_context.py', '.github/workflows/athena-mobile.yml']
 permissions:
   contents: read
 jobs:
