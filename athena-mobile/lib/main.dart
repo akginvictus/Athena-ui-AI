@@ -290,7 +290,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       Expanded(child:ListView(children:[for(final c in items)ListTile(selected:session==c['id'],title:Text(c['title'].toString(),maxLines:1,overflow:TextOverflow.ellipsis),onTap:busy?null:(){setState((){session=c['id'] as String;messages=(c['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();attachment=null;page=0;sidebar=false;save=false;});persist();bottom();},trailing:IconButton(tooltip:'Delete local chat',icon:const Icon(Icons.delete_outline),onPressed:busy?null:()async{if(await confirmDelete('Delete this phone conversation?')){setState((){localChats.remove(c['id']);if(session==c['id']){session=chatId();messages=[];}});await persist();}}))])),
     ]));
   }
-  Future<String> runPhoneCouncil(String q,List<Map<String,String>> h,int ticket,{Map? document})async{
+  Future<String> runPhoneCouncil(String q,List<Map<String,String>> h,int ticket,{Map? document,String? imagePath})async{
     final engine=PhoneModel();phoneRequest=engine;
     final catalog=await engine.discover();
     String state='unavailable';
@@ -303,16 +303,16 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(members.isEmpty)throw StateError('No selected local Council model is available. Open Settings → Council members.');
     String label(String id)=>id=='nano'?'Gemini Nano':catalog.where((m)=>m.key==id).firstOrNull?.label??id;
     final capacity=members.any((id)=>id.startsWith('llama:'))?3000:5200;
-    final evidenceIds=<String>[];
-    final prompt=document==null?q:documentPrompt(q,document,budget:800,evidenceIds:evidenceIds);
+    final evidenceIds=<String>[], evidenceText=<String,String>{};
+    final prompt=document==null?q:documentPrompt(q,document,budget:800,evidenceIds:evidenceIds,evidenceText:evidenceText);
     if(document!=null&&evidenceIds.isEmpty)throw StateError("No readable document excerpts fit Council context.");
     final base=councilContext(prompt,h,memory,recallFor(q,h),capacity);
     noteContext(base);
     Future<String> answer(String id,ContextManifest context)async{
       check();
       final String? x;
-      if(id=='nano'){x=await native.invokeMethod<String>('nanoAnswer',jsonEncode(context.messages));}
-      else{x=await engine.answer(q,h,selected:catalog.firstWhere((m)=>m.key==id),catalog:catalog,keepWarm:false,prepared:context);}
+      if(id=='nano'){x=imagePath==null?await native.invokeMethod<String>('nanoAnswer',jsonEncode(context.messages)):await native.invokeMethod<String>('nanoVision',{'path':imagePath,'prompt':jsonEncode(context.messages)});}
+      else{x=await engine.answer(q,h,selected:catalog.firstWhere((m)=>m.key==id),catalog:catalog,keepWarm:false,prepared:context,imagePath:imagePath);}
       check();if(x==null||x.trim().isEmpty)throw StateError('Empty model answer');return x;
     }
     final results=<String,String>{};
@@ -321,7 +321,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       check();setState(()=>partial='Reviewing with ${label(id)}…');
       try{final draft=await answer(id,base);if(document!=null&&!councilCitationIdsValid(draft,evidenceIds,'D'))throw StateError('Unknown document citation');results[id]=draft;}catch(_){check();failed.add(label(id));}
     }
-    if(results.isEmpty)throw StateError('All selected local models failed. Your request is preserved.');
+    if(results.isEmpty)throw StateError(imagePath==null?'All selected local models failed. Your request is preserved.':'No selected vision model could analyse the image. Select Gemini Nano or a verified local vision model. Your attachment is kept.');
     final failure=failed.isEmpty?'':'\n\nUnavailable or not run: ${failed.join(', ')}';
     if(results.length==1)return '${results.values.first}\n\nCouncil did not run: one successful model · ${label(results.keys.first)}$failure';
     final drafts=results.entries.map((e)=>'### ${label(e.key)}\n${e.value}').join('\n\n');
@@ -333,7 +333,17 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         check();setState(()=>partial='Checking disagreements and evidence…');
         final summary=await answer(synth,packed);
         if(document!=null&&!councilCitationIdsValid(summary,evidenceIds,'D'))throw StateError('Unknown document citation');
-        return '$summary\n\nSynthesis: ${label(synth)}\n\n---\n$drafts$failure';
+        var reviewNote='';
+        if(document!=null||imagePath!=null){
+          final review=councilVerification(base,summary,capacity,evidence:evidenceText);
+          final reviewer=results.keys.firstWhere((id)=>id!=synth);
+          if(review==null)return 'Evidence review could not fit the model context. Unverified drafts retained.\n\n$drafts$failure';
+          check();setState(()=>partial='Reviewing support with ${label(reviewer)}…');
+          final verdict=await answer(reviewer,review);
+          if(!councilReviewPassed(verdict,evidence:evidenceText,candidate:summary))return 'Evidence reviewer did not establish support. Unverified drafts retained.\n\n$drafts$failure';
+          reviewNote='\nIndependent model evidence review passed; not proof of factual truth.';
+        }
+        return '$summary\n\nSynthesis: ${label(synth)}$reviewNote\n\n---\n$drafts$failure';
       }catch(_){check();return 'Synthesis unavailable; individual results preserved.\n\n$drafts$failure';}
     }
     return '$drafts$failure';
@@ -544,14 +554,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       }
       if(phoneCouncil){
         onPhone=true;
-        if(image!=null){
-          setState(()=>partial='Reading image text on this phone…');
-          doc=await native.invokeMapMethod<String,dynamic>('extractDocument',{'path':image.path,'name':image.name});
-          if(ticket!=generation||!mounted)throw StateError('Cancelled');
-          if(doc==null||(doc['sections'] as List?)?.isEmpty!=false)throw StateError('Council requires readable image text. Use a vision model for visual analysis.');
-          if(file!=null){turn['document']=doc;}
-        }
-        data={'answer':await runPhoneCouncil(q,phoneHistory,ticket,document:doc),'warning':doc!=null&&doc['method']=='OCR only'?'OCR only · independent local drafts; not visually verified':'Independent local model drafts; not verified facts'};
+        if(image!=null)setState(()=>partial='Checking local vision models…');
+        data={'answer':await runPhoneCouncil(q,phoneHistory,ticket,document:doc,imagePath:image?.path),'warning':image!=null?'Local vision Council · eligible engines only; not independently proven':'Independent local model drafts; not verified facts'};
+        if(image!=null&&ticket==generation){localImage=image;imageSession=session;}
       }else if(image!=null){
         onPhone=true;setState(()=>partial='Analysing image on this phone…');
         if(mode=='nano'){
@@ -599,7 +604,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       if(!mounted||ticket!=generation)return;
       responseClock.stop();
       if(data['answer'] is! String || (data['answer'] as String).trim().isEmpty)throw StateError('Model returned no answer.');
-      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage||phoneCouncil){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
+      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
       await persist();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak&&ticket==generation)await speak(data['answer'].toString());
     }catch(e){if(mounted&&ticket==generation)setState((){messages.remove(turn);input.text=q;if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
     finally {if(mounted&&ticket==generation){responseClock.stop();setState((){busy=false;partial='';});phoneRequest=null;bottom();}}

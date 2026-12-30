@@ -22,7 +22,7 @@ void main(){
   });
   test('Ollama loopback end-to-end wire protocol, streaming and explicit selection',()async{
     final server=await HttpServer.bind(InternetAddress.loopbackIPv4,11434);
-    final paths=<String>[]; Map? posted;
+    final paths=<String>[]; Map? posted; var vision=false;
     final listen=server.listen((req)async{
       paths.add(req.uri.path);
       req.response.headers.contentType=ContentType.json;
@@ -30,7 +30,7 @@ void main(){
         req.response.write(jsonEncode({'models':[{'name':'qwen2.5:3b','size':1900000000},{'name':'cloud','size':10}]}));
       }else if(req.uri.path=='/api/show'){
         await req.cast<List<int>>().transform(utf8.decoder).join();
-        req.response.write(jsonEncode({'capabilities':['completion']}));
+        req.response.write(jsonEncode({'capabilities':['completion',if(vision)'vision']}));
       }else if(req.uri.path=='/api/chat'){
         posted=jsonDecode(await req.cast<List<int>>().transform(utf8.decoder).join()) as Map;
         req.response.writeln(jsonEncode({'message':{'content':'Hello '},'done':false}));
@@ -52,6 +52,18 @@ void main(){
       final shared=councilContext('Question with [D1] evidence',[], 'No quota',[],5200);
       await model.answer('Different fallback question',[],selected:qwen,catalog:found,prepared:shared);
       expect(posted!['messages'],shared.messages);
+      // The capability check runs before reading or transmitting an image.
+      final before=paths.where((p)=>p=='/api/chat').length;
+      await expectLater(model.answer('image',[],selected:qwen,catalog:found,prepared:shared,imagePath:'/nonexistent.png'),throwsUnsupportedError);
+      expect(paths.where((p)=>p=='/api/chat').length,before);
+      vision=true;
+      final tmp=await Directory.systemTemp.createTemp('athena-vision-test');
+      try{
+        final image=await File('${tmp.path}/pixel.png').writeAsBytes([1,2,3]);
+        await model.answer('image',[],selected:qwen,catalog:found,prepared:shared,imagePath:image.path);
+        expect(posted!['messages'].last['images'],['AQID']);
+        expect(posted!['messages'].last['content'],shared.messages.last['content']);
+      }finally{await tmp.delete(recursive:true);}
       await expectLater(model.answer('private',[],selected:const LocalModel(PhoneProvider.ollama,'missing',0)),throwsStateError);
     }finally{await server.close(force:true);await listen.cancel();}
   });

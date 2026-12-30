@@ -14,7 +14,7 @@ class Fake:
 
 class Tests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v13.1.py')
+    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v13.2.py')
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
