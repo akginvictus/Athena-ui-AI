@@ -168,8 +168,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   }
   Future<void> editProfile()async{
     String edited=memory;
-    final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Personal memory'),content:TextFormField(initialValue:memory,onChanged:(v)=>edited=v,maxLength:1500,maxLines:8,decoration:const InputDecoration(hintText:'Career, ambitions, preferences')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,edited.trim()),child:const Text('Save'))]));
-    if(value!=null&&mounted){setState(()=>memory=value);await persist();}
+    final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Personal memory'),content:TextFormField(initialValue:memory,onChanged:(v)=>edited=v,maxLines:8,decoration:const InputDecoration(hintText:'Career, ambitions, preferences')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,edited.trim()),child:const Text('Save'))]));
+    if(value!=null&&mounted){final previous=memory;setState(()=>memory=value);try{await saveMemorySources(memorySources);}catch(_){if(mounted)setState(()=>memory=previous);toast('Profile could not be saved within device storage limits. Previous profile preserved.');}}
   }
   Future<void> saveMemorySources(List<Map<String,dynamic>> next)async{
     final checked=validateMemorySources(next);
@@ -219,8 +219,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       final parts=['career','ambitions','preferences'].map((k)=>profile[k]).whereType<String>().where((s)=>s.trim().isNotEmpty).join('\n');
       if(parts.isEmpty){toast('No shared Mac memory found.');return;}
       if(!mounted)return;
-      if(await confirmDelete('Replace phone memory with your shared Mac profile (up to 1,500 characters)?',action:'Import')){
-        setState(()=>memory=parts.length>1500?parts.substring(0,1500):parts);await persist();
+      if(await confirmDelete('Replace phone memory with your shared Mac profile?',action:'Import')){
+        final previous=memory;setState(()=>memory=parts);try{await saveMemorySources(memorySources);}catch(_){if(mounted)setState(()=>memory=previous);toast('Profile could not be saved. Previous profile preserved.');}
       }
     }catch(_){toast('Enable memory sharing on your Mac first.');}
   }
@@ -507,6 +507,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   Future<void> send() async {
     final talkOrigin=page==1;
     final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||!workspaceReady)return;
+    if(RegExp(r'^/sign(?:\s|$)|\b(?:add|insert|place|stamp|apply|put)\b.{0,60}\bsignature\b|\bsign\s+(?:this|the|my)\s+(?:pdf|document|form|cfe)\b',caseSensitive:false).hasMatch(q)){
+      toast('No document was edited. Visual PDF stamping is currently available only in the Mac app. Your inputs are preserved.');return;
+    }
     final draft=file==null?parseReminder(q,DateTime.now()):null;
     if(draft!=null){await taskDialog(draft:draft);return;}
     if(file==null&&RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
@@ -520,7 +523,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       setState((){messages.add({'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch,'local':true});messages.add({'role':'assistant','content':'Hello! How can I help?','local':true,'warning':'Instant local greeting'});input.clear();});await persist();bottom();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak)await speak('Hello! How can I help?');return;
     }
     if(mode=='web'){if(file!=null){toast('Remove the attachment before public web search.');return;}await searchPublic(q);return;}
-    final localMode=mode=='nano'||mode=='phone'||phoneCouncil;
+    final offlineFileFallback=file!=null&&mode=='general'&&!save&&phoneFallback&&(gateway==null||!online);
+    final localMode=mode=='nano'||mode=='phone'||phoneCouncil||offlineFileFallback;
     final localFile=file!=null&&localMode;
     if(file!=null&&!localFile){
       if(!RegExp(r'\.(pdf|docx|xlsx|pptx|txt|md|csv|tsv|png|jpg|jpeg)$',caseSensitive:false).hasMatch(file.name)){toast('Audio/video analysis is not supported by the installed engine. File remains selected.');return;}

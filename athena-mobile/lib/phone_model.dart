@@ -90,8 +90,9 @@ class PhoneModel {
     final models=catalog??await discover();
     if(models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
-    final policy=phonePolicy+(memory.isEmpty?'':' User-provided personal context: '+memory);
     final capacity=chosen.provider==PhoneProvider.ollama?5200:3000;
+    final profile=personalProfileContext(memory,q,capacity);
+    final policy=phonePolicy+(profile.isEmpty?'':' User-provided personal context: '+profile);
     final manifest=prepared??packContext(policy,q,history,byteBudget:capacity,model:chosen.id,recall:recall);
     if(utf8.encode(jsonEncode(manifest.messages)).length>capacity)throw StateError("Prepared context exceeds model budget.");
     onContext?.call(manifest);

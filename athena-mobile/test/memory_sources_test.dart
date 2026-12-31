@@ -16,6 +16,28 @@ void main(){
    expect(result.recallIncluded.single['reason'],'matched_personal_source');
    expect(result.messages.first['content'],phonePolicy);
  });
+ test('identity questions retrieve explicitly imported profile without a named query',(){
+   final profile=source('Name: Morgan Example. Career: software engineering. Education: Example University.');
+   final docs=profile['documents'] as List;docs.first['name']='01_Personal_Context.md';
+   final rows=validateMemorySources([profile,source('Project Nebula code BLUE-47',id:'b')]);
+   for(final question in ['Who am I?','What do you know of me?','my professional timelines']){
+     final hits=memoryCandidates(question,[],rows);
+     expect(hits.single.text,contains('Morgan Example'));
+     final history=[{'role':'user','content':'earlier'},{'role':'assistant','content':List.filled(8000,'x').join()}];
+     final result=packContext(phonePolicy,question,history,byteBudget:3000,recall:hits);
+     expect(jsonEncode(result.messages),contains('Morgan Example'));
+     expect(result.estimatedBytes,lessThanOrEqualTo(3000));
+   }
+ });
+ test('large saved profile retained but context selectively packed',(){
+   final profile='Name: Morgan Example. '+List.filled(800,'Career experience and education.').join(' ');
+   final restored=validatedWorkspace(jsonEncode({'chats':[],'memory':profile}));
+   expect(restored['memory'],profile);
+   final packet=nanoPrompt('Who am I?',[],profile);
+   expect(utf8.encode(packet).length,lessThanOrEqualTo(5200));
+   expect(packet,contains('Morgan Example'));
+   expect(packet,contains('full profile saved locally'));
+ });
  test('replacement and deletion do not retrieve old snapshot',(){
    final old=source('Orion budget 23750');
    final replacement=source('Orion budget 45678');

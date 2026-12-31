@@ -8,7 +8,6 @@ Map<String,dynamic> validatedWorkspace(String raw){
   if(raw.length>1500000)throw const FormatException('Workspace exceeds current storage limit');
   final data=jsonDecode(raw);
   if(data is! Map<String,dynamic>||data['chats'] is! List||data['memory'] is! String)throw const FormatException('Invalid workspace');
-  if((data['memory'] as String).length>1500)throw const FormatException('Invalid memory');
   final ids=<String>{};
   for(final c in data['chats']){
     if(c is! Map||c['id'] is! String||!(c['id'] as String).isNotEmpty||!ids.add(c['id'])||c['title'] is! String||c['updated'] is! int||c['messages'] is! List)throw const FormatException('Invalid conversation');
