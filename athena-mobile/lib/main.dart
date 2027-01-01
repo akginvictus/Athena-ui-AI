@@ -76,7 +76,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   PhoneModel? phoneRequest;
   List<LocalModel> phoneModels=[];
   LocalModel? phoneChoice;
-  bool phoneConfirmed=false, phoneChecking=false;
+  bool phoneConfirmed=false, phoneChecking=false, modelImporting=false;
   String partial='';
   String contextNote='';
   bool savedRecall=false;
@@ -507,7 +507,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   }
   Future<void> send() async {
     final talkOrigin=page==1;
-    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||phoneChecking||!workspaceReady)return;
+    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||modelImporting||!workspaceReady)return;
     if(RegExp(r'^/sign(?:\s|$)|\b(?:add|insert|place|stamp|apply|put)\b.{0,60}\bsignature\b|\bsign\s+(?:this|the|my)\s+(?:pdf|document|form|cfe)\b',caseSensitive:false).hasMatch(q)){
       toast('No document was edited. Visual PDF stamping is currently available only in the Mac app. Your inputs are preserved.');return;
     }
@@ -650,7 +650,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     }finally{if(mounted)setState(()=>phoneChecking=false);}
   }
   Future<void> checkPhone() async{
-    if(paused)return;
+    if(paused||modelImporting)return;
     await detectPhone();
     if(!mounted)return;
     await showModalBottomSheet<void>(context:context,showDragHandle:true,isScrollControlled:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -660,7 +660,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         Navigator.pop(ctx);
         if(!await NativeInference.available()){if(mounted)toast('Native engine is unavailable in this build.');return;}
         if(!mounted)return;
-        setState(()=>phoneChecking=true);
+        if(busy||modelImporting)return;
+        setState(()=>modelImporting=true);
         try{
           final id=await NativeInference.importModel();
           if(!mounted||id==null)return;
@@ -669,7 +670,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           setState((){phoneModels=found;phoneChoice=found.firstWhere((m)=>m.id==id&&m.provider==PhoneProvider.native);mode='phone';phoneConfirmed=false;});
           toast('Local model imported. No Termux required.');
         }catch(e){if(mounted)toast(e is PlatformException?e.message??'Model import failed':'Model import failed.');}
-        finally{if(mounted)setState(()=>phoneChecking=false);}
+        finally{if(mounted)setState(()=>modelImporting=false);}
       },icon:const Icon(Icons.download),label:const Text('Import local GGUF model')),
       const Text('Use an instruct GGUF (Qwen2.5 1.5B or 3B Q4 recommended). Download the file from its trusted publisher, then import once. No external terminal is needed. Native text inference is CPU-first.'),
       TextButton(onPressed:()async{try{await NativeInference.openModelPage();}catch(_){if(mounted)toast('Open Hugging Face and search Qwen2.5-1.5B-Instruct-GGUF.');}},child:const Text('Get Qwen 1.5B model (publisher website)')),
