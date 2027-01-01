@@ -16,7 +16,7 @@ URL="https://raw.githubusercontent.com/akginvictus/Athena-ui-AI/$PIN"
 curl -fL --retry 2 "$URL/Athena.v13.4.py" -o "$STAGE/Athena.v13.4.py"
 curl -fL --retry 2 "$URL/athena-mobile/gateway/mobile_gateway.py" -o "$STAGE/mobile_gateway.py"
 (cd "$STAGE" && shasum -a 256 -c <<'CHECKSUM'
-9a4160dbe60f69bd2b0de228a9d47145c75853dd7e3bd8b1a3fb89dfa78fbf9a  Athena.v13.4.py
+53f88255c9ad0ea8ec80cfa852e4066437547dc144111304b722d804e039d687  Athena.v13.4.py
 4c16aa4dc518d8f60a911784a3fcfcee3652435c65ecbdb0a82d863700a95516  mobile_gateway.py
 CHECKSUM
 )

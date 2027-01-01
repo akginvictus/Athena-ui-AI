@@ -21,8 +21,9 @@ class NativeInference {
   static Future<bool> available()async{
     try{return await channel.invokeMethod<bool>('available')??false;}catch(_){return false;}
   }
+  static Future<void> clearCache()async{try{await channel.invokeMethod<void>('clearCache');}catch(_){}}
   static Future<void> cancel()async{try{await channel.invokeMethod<void>('cancel');}catch(_){}}
-  static Future<NativeReply> answer(String id,List<Map<String,dynamic>> messages,{required int limit,required bool keep,void Function(String)? onDelta})async{
+  static Future<NativeReply> answer(String id,List<Map<String,dynamic>> messages,{required int limit,required bool keep,String scope="",void Function(String)? onDelta})async{
     if(_active)throw StateError('Native engine busy');
     _active=true;
     final request=(++_serial).toString();
@@ -38,7 +39,7 @@ class NativeInference {
       }
     });
     try{
-      final stats=await channel.invokeMapMethod<dynamic,dynamic>('answer',{'request':request,'id':id,'messages':messages,'limit':limit,'keep':keep});
+      final stats=await channel.invokeMapMethod<dynamic,dynamic>('answer',{'request':request,'id':id,'messages':messages,'limit':limit,'keep':keep,'scope':scope});
       await chunks.close();await complete;
       if(output.toString().trim().isEmpty||stats==null)throw StateError('Native model returned no text');
       return NativeReply(output.toString(),stats);

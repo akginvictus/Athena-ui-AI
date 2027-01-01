@@ -114,7 +114,7 @@ class PhoneModel {
     if(models.isEmpty)throw StateError('No local chat models detected.');
     return models.first.id;
   }
-  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,LocalModelIndex? catalogIndex,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const [],ContextManifest? prepared}) async{
+  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,LocalModelIndex? catalogIndex,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const [],ContextManifest? prepared,String cacheScope=""}) async{
     metrics=null;
     final index=catalogIndex??LocalModelIndex(catalog??await discover(preferNative:selected==null||selected.provider==PhoneProvider.native,only:selected==null?null:{selected.provider}));
     if(index.models.isEmpty)throw StateError('No local chat models detected.');
@@ -132,7 +132,7 @@ class PhoneModel {
       if(imagePath!=null)throw UnsupportedError('Native text model does not support vision');
       _nativeActive=true;
       try{
-        final answer=await NativeInference.answer(chosen.id,messages,limit:short&&history.isEmpty?64:256,keep:keepWarm,onDelta:delta);
+        final answer=await NativeInference.answer(chosen.id,messages,limit:short&&history.isEmpty?64:256,keep:keepWarm,scope:cacheScope,onDelta:delta);
         if(_cancelled)throw StateError('Cancelled');
         metrics=performanceMetrics(answer.metrics,first,watch.elapsedMilliseconds);
         return answer.text;
@@ -183,7 +183,7 @@ Map<String,dynamic> performanceMetrics(Map raw,int? first,int total){
   for(final key in ['load_duration','prompt_eval_duration','eval_duration','total_duration','first_token_ns']){
     final value=raw[key];if(value is int&&value>=0)result[key]=value;
   }
-  for(final key in ['prompt_eval_count','eval_count','appPssBeforeKiB','appPssAfterKiB','thermalBefore','thermalAfter']){
+  for(final key in ['prompt_eval_count','cached_prompt_tokens','requested_offload_layers','eval_count','appPssBeforeKiB','appPssAfterKiB','thermalBefore','thermalAfter']){
     final value=raw[key];if(value is int&&value>=0)result[key]=value;
   }
   final n=result['eval_count'],d=result['eval_duration'];

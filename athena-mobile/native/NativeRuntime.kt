@@ -22,7 +22,9 @@ object NativeRuntime {
     external fun reset()
     external fun cancelNative()
     external fun unload()
-    external fun generate(path:String,roles:Array<ByteArray>,contents:Array<ByteArray>,limit:Int,threads:Int,keep:Boolean):LongArray
+    private external fun clearNativeCache()
+    fun clearCache(){if(available)worker.execute{clearNativeCache()}}
+    external fun generate(path:String,roles:Array<ByteArray>,contents:Array<ByteArray>,limit:Int,threads:Int,keep:Boolean,scope:String):LongArray
     @Suppress("unused") fun emit(bytes:ByteArray){stream?.invoke(bytes)}
     private fun root(context:Context)=File(context.noBackupFilesDir,"models").apply{mkdirs()}
     fun catalog(context:Context):List<Map<String,Any>> = if(!available) emptyList() else
@@ -84,8 +86,8 @@ object NativeRuntime {
                 }
                 val pssBefore=android.os.Debug.getPss()
                 stream={bytes->main.post{channel.invokeMethod("delta",mapOf("request" to request,"bytes" to bytes))}}
-                val stats=generate(file.absolutePath,roles,contents,(args["limit"] as? Int?:256).coerceIn(1,512),minOf(4,Runtime.getRuntime().availableProcessors()),args["keep"]==true)
-                val report=mutableMapOf<String,Long>("load_duration" to stats[0],"prompt_eval_duration" to stats[1],"eval_duration" to stats[2],"prompt_eval_count" to stats[3],"eval_count" to stats[4],"first_token_ns" to stats[5],"total_duration" to stats[6],"appPssBeforeKiB" to pssBefore,"appPssAfterKiB" to android.os.Debug.getPss())
+                val stats=generate(file.absolutePath,roles,contents,(args["limit"] as? Int?:256).coerceIn(1,512),minOf(4,Runtime.getRuntime().availableProcessors()),args["keep"]==true,(args["scope"] as? String)?.takeIf{it.length in 1..128}?:"")
+                val report=mutableMapOf<String,Long>("load_duration" to stats[0],"prompt_eval_duration" to stats[1],"eval_duration" to stats[2],"prompt_eval_count" to stats[3],"eval_count" to stats[4],"first_token_ns" to stats[5],"total_duration" to stats[6],"cached_prompt_tokens" to stats[7],"requested_offload_layers" to stats[8],"appPssBeforeKiB" to pssBefore,"appPssAfterKiB" to android.os.Debug.getPss())
                 if(android.os.Build.VERSION.SDK_INT>=29&&thermalBefore!=null){
                     report["thermalBefore"]=thermalBefore.toLong()
                     report["thermalAfter"]=power.currentThermalStatus.toLong()

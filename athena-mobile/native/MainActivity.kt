@@ -225,8 +225,9 @@ class MainActivity: FlutterActivity() {
     private var tts:TextToSpeech?=null
     private var ttsReady=false
     private fun dictation(result:MethodChannel.Result){
-        if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){result.error("VOICE","Offline speech recognition unavailable.",null);return}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),201);result.error("VOICE","Grant microphone permission and tap again.",null);return}
+        if(TinyVoice.enabled(this)){TinyVoice.listen(applicationContext,result);return}
+        if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){result.error("VOICE","Offline speech recognition unavailable.",null);return}
         if(speechResult!=null){result.error("VOICE","Already listening.",null);return}
         speechResult=result
         speech=SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply{
@@ -298,13 +299,13 @@ class MainActivity: FlutterActivity() {
         }
     }
     override fun onStop(){
-        voiceEpoch++;tts?.stop()
+        NativeRuntime.clearCache();TinyVoice.cancel();voiceEpoch++;tts?.stop()
         val pending=speechResult;speechResult=null
         speech?.cancel();speech?.destroy();speech=null;pending?.success(null)
         super.onStop()
     }
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=20)NativeRuntime.releaseWhenIdle()}
-    override fun onDestroy(){NativeRuntime.cancel();NativeRuntime.releaseWhenIdle();speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
+    override fun onDestroy(){TinyVoice.cancel();NativeRuntime.cancel();NativeRuntime.releaseWhenIdle();speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
 
     override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -323,6 +324,7 @@ class MainActivity: FlutterActivity() {
                 }
                 "answer" -> NativeRuntime.answer(applicationContext,call.arguments as Map<*,*>,inference,result)
                 "cancel" -> {NativeRuntime.cancel();result.success(null)}
+                "clearCache" -> {NativeRuntime.clearCache();result.success(null)}
                 else -> result.notImplemented()
             }
         }
@@ -351,10 +353,12 @@ class MainActivity: FlutterActivity() {
                     }
                     "loadWorkspace" -> result.success(Vault.get(this,"workspace"))
                     "storeWorkspace" -> { val data=call.arguments as String;require(data.length<=1500000);Vault.put(this,"workspace",data);result.success(null) }
+                    "tinyVoiceStatus" -> result.success(TinyVoice.status(applicationContext))
+                    "tinyVoiceConfigure" -> TinyVoice.configure(applicationContext,call.arguments as Map<*,*>,result)
                     "listen" -> dictation(result)
                     "speak" -> say(call.arguments as String,result)
                     "voicePlaying" -> result.success(tts?.isSpeaking==true)
-                    "stopVoice" -> {voiceEpoch++;tts?.stop();val pending=speechResult;speechResult=null;speech?.cancel();speech?.destroy();speech=null;pending?.success(null);result.success(null)}
+                    "stopVoice" -> {TinyVoice.cancel();voiceEpoch++;tts?.stop();val pending=speechResult;speechResult=null;speech?.cancel();speech?.destroy();speech=null;pending?.success(null);result.success(null)}
                     "loadWebKey" -> result.success(Vault.get(this,"webKey"))
                     "storeWebKey" -> { val k=call.arguments as String;require(k.length<=256 && !k.contains('\n') && !k.contains('\r'));Vault.put(this,"webKey",if(k.isEmpty()) null else k);result.success(null) }
                     "loadPair" -> result.success(Vault.get(this,"pair"))

@@ -22,6 +22,9 @@ jobs:
           ATHENA_TEST_FILE=Athena.v13.4.py python3 athena12/test_document_execution.py
           python3 athena12/test_mac_context.py Athena.v13.4.py
           python3 athena12/intelligence_benchmark.py --self-test
+          python3 athena12/test_runtime_foundation.py
+          c++ -std=c++17 athena-mobile/native-tests/prefix_cache_test.cpp -o "$RUNNER_TEMP/prefix-cache-test"
+          "$RUNNER_TEMP/prefix-cache-test"
           python3 athena-mobile/gateway/test_gateway.py -v
           python3 athena-mobile/gateway/benchmark.py
       - uses: actions/setup-java@v4
@@ -38,6 +41,8 @@ jobs:
             "$SDK/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"
           fi
       - run: bash athena-mobile/build-android.sh "$RUNNER_TEMP/athena_mobile"
+        env:
+          ATHENA_TINYASR: "1"
       - run: |
           mkdir -p dist
           cp "$RUNNER_TEMP/athena_mobile/build/app/outputs/flutter-apk/app-debug.apk" dist/Athena.Mobile.apk

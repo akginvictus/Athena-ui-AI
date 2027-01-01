@@ -20,6 +20,7 @@ void main(){
     messenger.setMockMethodCallHandler(NativeInference.channel,(call)async{
       expect(call.method,'answer');
       final args=call.arguments as Map;
+      expect(args['scope'],'test-chat');
       expect(args['messages'].last['content'],'Summarise it.');
       expect(args['messages'][2]['content'],'Earlier full answer');
       final request=args['request'];
@@ -33,7 +34,7 @@ void main(){
     final model=PhoneModel();
     const local=LocalModel(PhoneProvider.native,'fixture.gguf',1024);
     final deltas=<String>[];
-    final result=await model.answer('Summarise it.',[{'role':'user','content':'Question'},{'role':'assistant','content':'Earlier full answer'}],catalog:[local],onDelta:deltas.add);
+    final result=await model.answer('Summarise it.',[{'role':'user','content':'Question'},{'role':'assistant','content':'Earlier full answer'}],catalog:[local],cacheScope:"test-chat",onDelta:deltas.add);
     expect(result,'€!');expect(deltas.join(),'€!');expect(model.metrics!['tokensPerSecond'],4.0);
     await expectLater(model.answer('image',[],catalog:[local],imagePath:'ignored'),throwsUnsupportedError);
   });

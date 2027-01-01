@@ -682,7 +682,7 @@ header{height:74px;grid-template-columns:1fr auto 1fr}
  <label class="split">Search provider<select id="provider"><option value="ollama">Ollama</option><option value="firecrawl">Firecrawl</option><option value="tavily">Tavily</option></select></label>
  <p class="settingHint">Private keeps lookups offline. Auto and Deep Research may send your questions to the selected provider.</p><details class="settingHelp"><summary>Web privacy and provider details</summary><p class="webTip">Private disables online lookups. Ask first previews natural requests. Explicit /search, /research and /read commands can go directly online. Auto and Deep Research can send names, questions, voice transcripts and earlier public queries automatically. Searches include spelling variants and up to six public page reads. Provider charges may apply. Open the globe to enter a one-use key.</p></details>
 </section><section class="settingsPanel" id="setting-voice" hidden aria-label="Speech & microphone"><h3>Speech & microphone</h3> <label class="split">Language<select id="lang" aria-label="Language"><option value="en-US">English (US)</option><option value="en-GB" selected>English (UK)</option><option value="en-IN">English (India)</option><option value="fr-FR">Français</option><option value="hi-IN">हिन्दी</option><option value="es-ES">Español</option><option value="de-DE">Deutsch</option></select></label>
- <label class="split">Speech recognition<select id="engine" aria-label="Speech recognition"><option value="auto">Automatic · local</option><option value="browser">Browser · on device</option><option value="ollama">Ollama · Gemma 4</option></select></label>
+ <label class="split">Speech recognition<select id="engine" aria-label="Speech recognition"><option value="auto">Automatic · local</option><option value="browser">Browser · on device</option><option value="ollama">Ollama · Gemma 4</option><option value="tinyasr">TinyASR · local (optional)</option></select></label>
  <label class="split">Microphone<select id="device" aria-label="Microphone"><option value="">System default</option></select></label>
  <div class="split"><button id="detect" class="link">Find microphones</button><button id="voiceCheck" class="link">Check speech setup</button></div>
  <p id="speechStatus" role="status"></p>
@@ -2989,6 +2989,7 @@ async function gemmaLocal(signal){
 }
 async function chooseEngine(signal){
  const engine=$('engine').value;
+ if(engine==='tinyasr'){const lang=savedLang().slice(0,2);const status=await localData('/speech/status',{language:lang},false,signal);if(!status.ready)throw Error('Install the local TinyASR library and '+lang+' model pack in Athena settings folder.');return 'tinyasr'}
  const state=engine==='ollama'?'unavailable':await localPack();
  if(state==='available')return 'browser';
  if(engine!=='browser'){
@@ -3178,6 +3179,7 @@ async function gemmaInput(id){
   showPhase('transcribing','Converting speech to text on this Mac…');
   const ctrl=modeController,timeout=setTimeout(()=>ctrl.abort(),85000);
   try{
+   if(recognizerType==='tinyasr'){const reply=await localData('/speech/'+savedLang().slice(0,2),toWave(chunks,ctx.sampleRate),false,ctrl.signal);chunks=[];if(inSession(id))commitWords(id,String(reply.text||''));return}
    const engine=await gemmaLocal(ctrl.signal);
    if(!engine||engine!==recognizerType)throw Error('The local transcription model changed. Check voice settings.');
    if(!inSession(id))return;
@@ -7929,7 +7931,7 @@ class PageHandler(BaseHTTPRequestHandler):
         except (OSError,sqlite3.Error):return self.json_reply(503,{'error':'Knowledge service unavailable.'})
     def do_POST(self):
         if self.path in ('/team/search','/team/admin'):return self.team_post()
-        if self.path not in ('/memory','/chats','/studio','/asset','/media','/web','/knowledge','/mobile-pair'):
+        if self.path not in ('/memory','/chats','/studio','/asset','/media','/web','/knowledge','/mobile-pair','/speech/status','/speech/en','/speech/hi','/speech/fr'):
             return self.send_error(404)
         host = '127.0.0.1:%s' % self.server.server_port
         token = self.headers.get('X-Athena-Key', '')
@@ -7938,25 +7940,30 @@ class PageHandler(BaseHTTPRequestHandler):
                 self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin' or
                 not token.isascii() or not secrets.compare_digest(token, self.server.launch_key)):
             return self.json_reply(403, {'error': 'Open the tab from the current Athena launcher.'})
-        is_file=self.path=='/asset'
+        is_speech=self.path in ('/speech/en','/speech/hi','/speech/fr')
+        is_file=self.path=='/asset' or is_speech
         if self.headers.get_content_type() != ('application/octet-stream' if is_file else 'application/json'):
             return self.json_reply(415, {'error':'Unexpected request type.'})
         if 'Transfer-Encoding' in self.headers or len(self.headers.get_all('Content-Length', [])) != 1:
             return self.json_reply(400, {'error':'Missing request size.'})
         try:
             size=int(self.headers['Content-Length'])
-            if not 0<size<= (108*MIB if is_file else 1500000 if self.path=='/chats' else MAX_BYTES):
+            if not 0<size<= (1000000 if is_speech else 108*MIB if is_file else 1500000 if self.path=='/chats' else MAX_BYTES):
                 raise ValueError()
             raw=self.rfile.read(size)
             if len(raw)!=size:raise ValueError()
             if hasattr(self.server,'received'):self.server.received.set()
-            if is_file:
+            if is_speech:
+                record=tinyasr_request(self.server.profile_root,self.path.rsplit('/',1)[1],raw)
+            elif is_file:
                 record=upload_asset(raw)
             else:
                 payload=json.loads(raw.decode('utf-8'))
                 if not isinstance(payload,dict):raise ValueError()
                 handlers={'/web':search_web,'/chats':run_chat,'/memory':operate,'/studio':studio_api,'/media':media_api}
-                if self.path=='/mobile-pair':
+                if self.path=='/speech/status':
+                    record={'ready':tinyasr_ready(self.server.profile_root,payload.get('language'))}
+                elif self.path=='/mobile-pair':
                     record=mobile_pair(payload,self.server.profile_root,self.server.server_port)
                 elif self.path=='/knowledge':
                     if payload.get('action')=='council':
@@ -8055,6 +8062,76 @@ def check_page(port):
         return response.status == 200 and response.read() == PAGE
     finally:
         client.close()
+
+# Optional local TinyASR engine. Audio never written to disk or sent to a service.
+TINYASR_LANGS=frozenset(('en','hi','fr'))
+_tinyasr_lock=threading.Lock()
+def tinyasr_ready(profile,language):
+    if not isinstance(language,str) or language not in TINYASR_LANGS:return False
+    root=Path(profile)/'TinyASR'
+    return all((root/name).is_file() for name in ('libtinyasr.dylib',language+'.tzf','silero_vad.onnx'))
+
+def tinyasr_pcm(raw):
+    import wave
+    try:
+        with wave.open(io.BytesIO(raw),'rb') as w:
+            if (w.getnchannels(),w.getsampwidth(),w.getframerate(),w.getcomptype())!=(1,2,16000,'NONE') or not 0<w.getnframes()<=480000:
+                raise ValueError()
+            data=w.readframes(w.getnframes())
+            if len(data)!=w.getnframes()*2:raise ValueError()
+            return data
+    except (wave.Error,EOFError,ValueError):
+        raise UserIssue('TinyASR needs up to 30 seconds of mono 16 kHz PCM audio.')
+
+def tinyasr_request(profile,language,raw):
+    if not tinyasr_ready(profile,language):raise UserIssue('Install the requested local TinyASR language pack first.')
+    tinyasr_pcm(raw)
+    if not _tinyasr_lock.acquire(blocking=False):raise UserIssue('TinyASR is already listening.')
+    try:
+        proc=subprocess.run([sys.executable,str(Path(__file__).resolve()),'--tinyasr-worker',str(Path(profile)/'TinyASR'),language],
+                            input=raw,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60,check=False)
+        if proc.returncode or len(proc.stdout)>65536:raise UserIssue('Local TinyASR failed. Check the installed pack or choose the other offline voice engine.')
+        obj=json.loads(proc.stdout)
+        if not isinstance(obj,dict) or not isinstance(obj.get('text'),str):raise ValueError()
+        return obj
+    except (subprocess.TimeoutExpired,OSError,ValueError):
+        raise UserIssue('Local TinyASR stopped. Try a shorter recording or check the installed pack.')
+    finally:_tinyasr_lock.release()
+
+def tinyasr_worker(root,language,raw):
+    import ctypes as c
+    if language not in TINYASR_LANGS:raise ValueError()
+    pcm=tinyasr_pcm(raw); root=Path(root)
+    lib=c.CDLL(str(root/'libtinyasr.dylib'))
+    def fn(name,types,returns):
+        f=getattr(lib,'tinyasr_'+name);f.argtypes=types;f.restype=returns;return f
+    P=c.c_void_p; S=c.c_char_p; N=c.c_size_t; U=c.c_uint32
+    if fn('version',[],U)()!=10:raise ValueError('TinyASR API mismatch')
+    err=c.create_string_buffer(512)
+    model=fn('load_file',[S,S,P,N],P)(os.fsencode(root/(language+'.tzf')),os.fsencode(root/'silero_vad.onnx'),err,len(err))
+    if not model:raise ValueError('Invalid model')
+    try:
+        fn('set_threads',[P,U],None)(model,2)
+        session=fn('file_new',[P,S,U,P,N],P)(model,language.encode(),0,err,len(err))
+        if not session:raise ValueError('Invalid language')
+        try:
+            push=fn('file_push',[P,c.POINTER(c.c_float),N],None)
+            next_piece=fn('file_next',[P],S)
+            words=[]
+            def drain():
+                while True:
+                    piece=next_piece(session)
+                    if piece is None:break
+                    for row in json.loads(piece):
+                        if isinstance(row.get('text'),str):words.append(row['text'])
+            for offset in range(0,len(pcm),32000):
+                block=pcm[offset:offset+32000]
+                values=(c.c_float*(len(block)//2))(*(v[0]/32768 for v in struct.iter_unpack('<h',block)))
+                push(session,values,len(values));drain()
+            fn('file_finish',[P],None)(session);drain()
+            return {'text':' '.join(words).strip()}
+        finally:fn('file_free',[P],None)(session)
+    finally:fn('free',[P],None)(model)
 
 def main():
     parser = argparse.ArgumentParser(description='Open Athena on this Mac.')
@@ -9028,4 +9105,6 @@ def run_all_tests():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv)==4 and sys.argv[1]=="--tinyasr-worker":
+        print(json.dumps(tinyasr_worker(sys.argv[2],sys.argv[3],sys.stdin.buffer.read(1000001)),ensure_ascii=False))
+    else:main()

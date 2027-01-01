@@ -235,6 +235,31 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     try{await native.invokeMethod<String>('speak',text);if(id!=voiceTicket||!mounted)return;speechPoll=Timer.periodic(const Duration(milliseconds:500),(timer)async{try{final playing=await native.invokeMethod<bool>('voicePlaying');if(playing==false&&mounted&&id==voiceTicket){timer.cancel();setState(()=>voiceActive=false);}}catch(_){timer.cancel();}});}
     catch(_){if(mounted&&id==voiceTicket){setState(()=>voiceActive=false);toast('Offline British English voice unavailable. Install an English (UK) voice in Android text-to-speech settings.');}}
   }
+  Future<void> configureTinyVoice()async{
+    try{
+      final state=await native.invokeMapMethod<String,dynamic>('tinyVoiceStatus');
+      if(!mounted)return;
+      if(state?['available']!=true){toast('TinyASR is not included in this build. Existing offline voice remains available.');return;}
+      final lang=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('Offline speech engine'),children:[
+        for(final entry in const {'en':'English','hi':'Hindi','fr':'French','off':'Use built-in offline voice'}.entries)
+          SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,entry.key),child:Text(entry.value)),
+      ]));
+      if(lang==null||!mounted)return;
+      if(lang=='off'){await native.invokeMethod('tinyVoiceConfigure',{'enabled':false});if(mounted)toast('Built-in offline voice selected.');return;}
+      if(state?['ready']==true&&state?['language']==lang){
+        await native.invokeMethod('tinyVoiceConfigure',{'enabled':true,'language':lang});
+      }else{
+        final model=await FilePicker.platform.pickFiles(dialogTitle:'Choose uncompressed TinyASR .tzf language model',type:FileType.any,withData:false);
+        if(model==null||!mounted)return;
+        final vad=await FilePicker.platform.pickFiles(dialogTitle:'Choose Silero VAD .onnx',type:FileType.any,withData:false);
+        if(vad==null||!mounted)return;
+        final modelPath=model.files.single.path,vadPath=vad.files.single.path;
+        if(modelPath==null||vadPath==null)throw StateError('File unavailable');
+        await native.invokeMethod('tinyVoiceConfigure',{'enabled':true,'language':lang,'model':modelPath,'vad':vadPath});
+      }
+      if(mounted)toast('TinyASR selected. Tap the microphone to test your installed pack.');
+    }catch(_){if(mounted)toast('Could not configure TinyASR. Choose compatible local model files or use built-in offline voice.');}
+  }
   Future<void> listen({bool talk=false})async{
     if(busy||listening||paused||!workspaceReady||!foreground)return;
     if(talk&&(input.text.trim().isNotEmpty||attachment!=null)){toast('Send or clear your draft in Ask first.');return;}
@@ -288,7 +313,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       ListTile(leading:const Icon(Icons.memory),title:const Text('Memory'),onTap:busy?null:editMemory),
       ListTile(leading:const Icon(Icons.qr_code_scanner),title:const Text('Connect Mac'),onTap:pairingSheet),
       const Divider(),
-      Expanded(child:ListView(children:[for(final c in items)ListTile(selected:session==c['id'],title:Text(c['title'].toString(),maxLines:1,overflow:TextOverflow.ellipsis),onTap:busy?null:(){setState((){session=c['id'] as String;messages=(c['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();attachment=null;page=0;sidebar=false;save=false;});persist();bottom();},trailing:IconButton(tooltip:'Delete local chat',icon:const Icon(Icons.delete_outline),onPressed:busy?null:()async{if(await confirmDelete('Delete this phone conversation?')){setState((){localChats.remove(c['id']);if(session==c['id']){session=chatId();messages=[];}});await persist();}}))])),
+      Expanded(child:ListView(children:[for(final c in items)ListTile(selected:session==c['id'],title:Text(c['title'].toString(),maxLines:1,overflow:TextOverflow.ellipsis),onTap:busy?null:(){setState((){session=c['id'] as String;messages=(c['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();attachment=null;page=0;sidebar=false;save=false;});persist();bottom();},trailing:IconButton(tooltip:'Delete local chat',icon:const Icon(Icons.delete_outline),onPressed:busy?null:()async{if(await confirmDelete('Delete this phone conversation?')){unawaited(NativeInference.clearCache());setState((){localChats.remove(c['id']);if(session==c['id']){session=chatId();messages=[];}});await persist();}}))])),
     ]));
   }
   Future<String> runPhoneCouncil(String q,List<Map<String,String>> h,int ticket,{Map? document,String? imagePath})async{
@@ -705,7 +730,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final choice=previous==null?index.models.first:index.require(previous);
     setState((){phoneModels=found;phoneChoice=choice;});
     final buffer=StringBuffer();
-    final answer=await engine.answer(q,history,selected:choice,catalogIndex:index,memory:memory,short:q.length<50,onContext:noteContext,recall:recallFor(q,history),onDelta:(delta){
+    final answer=await engine.answer(q,history,selected:choice,catalogIndex:index,memory:memory,short:q.length<50,cacheScope:session,onContext:noteContext,recall:recallFor(q,history),onDelta:(delta){
       buffer.write(delta);
       final now=DateTime.now().millisecondsSinceEpoch;
       if(ticket==generation&&mounted&&now-lastPaint>85){lastPaint=now;setState((){partial=buffer.toString();streamReceived=true;});bottom();}
@@ -770,7 +795,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     ]))));
   }
   void bottom(){WidgetsBinding.instance.addPostFrameCallback((_) {if(scroll.hasClients)scroll.animateTo(scroll.position.maxScrollExtent,duration:const Duration(milliseconds:200),curve:Curves.easeOut);});}
-  void newChat(){if(!busy){setState((){session=chatId();messages=[];attachment=null;localImage=null;imageSession=null;save=false;});persist();}}
+  void newChat(){if(!busy){unawaited(NativeInference.clearCache());setState((){session=chatId();messages=[];attachment=null;localImage=null;imageSession=null;save=false;});persist();}}
   Future<void> history() async {
     if(gateway==null||paused)return;try{final result=await gateway!.call('history',{});if(!mounted)return;setState(()=>chats=(result['chats'] as List).map((e)=>Map<String,dynamic>.from(e)).toList());}catch(e){toast('$e');}
   }
@@ -859,6 +884,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     ListTile(title:const Text('Personal memory'),subtitle:Text(importingMemory?'Importing source…':'Profile, files and folders · private'),onTap:busy||importingMemory?null:editMemory),
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),
+    ListTile(title:const Text('Offline speech engine'),subtitle:const Text('TinyASR · English, Hindi or French · optional local model packs'),onTap:busy||listening?null:configureTinyVoice),
     ListTile(title:const Text('Stop voice'),onTap:stopVoice),
     ExpansionTile(title:const Text('Backup & restore'),children:[ListTile(title:const Text('Export encrypted workspace'),subtitle:const Text('Chats, extracted document evidence, memory and Council preferences. No credentials or reminders.'),onTap:busy||backupBusy?null:backupWorkspace),ListTile(title:const Text('Restore encrypted workspace'),onTap:busy||backupBusy?null:()=>backupWorkspace(restore:true))]),
     const Divider(),Text('Privacy',style:Theme.of(context).textTheme.titleMedium),

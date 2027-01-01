@@ -50,11 +50,11 @@ def score(rows):
 def load_core():
     spec=importlib.util.spec_from_file_location('athena_benchmark_core',ROOT/'Athena.v13.4.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
-def run(models,core):
+def run(models,core,cases=CASES,*,include_outputs=False):
     # Compare Council with precisely the independent drafts that were actually
     # generated against the same packet. No duplicate single-model calls.
     scores={name:[] for name in [*models,'Council']};details=[]
-    for number,case in enumerate(CASES,1):
+    for number,case in enumerate(cases,1):
         start=time.monotonic()
         payload={'action':'council','mode':'consensus','models':models,'question':case['question'],'recent':case['history'],'attachments':case['attachments']}
         try:
@@ -64,14 +64,40 @@ def run(models,core):
             if completed:outputs['Council']=r['final']
         except (core.UserIssue,OSError,ValueError) as e:
             outputs={};r={'warning':type(e).__name__}
-        entry={'id':number,'category':case['category'],'seconds':round(time.monotonic()-start,2),'warning':r['warning'],'outputs':outputs,'passes':{}}
+        entry={'id':number,'category':case['category'],'seconds':round(time.monotonic()-start,2),'warning':r['warning'],'passes':{},**({'outputs':outputs} if include_outputs else {})}
         for name in scores:
             passed=grade(case,outputs.get(name,''));scores[name].append((case['category'],passed));entry['passes'][name]=passed
         details.append(entry)
-    return {'scope':'synthetic labelled pattern checks, not a human-rated intelligence or hardware benchmark',
+    return {'scope':'labelled pattern checks, not a human-rated intelligence or hardware benchmark',
             'weighted_scores':{name:score(rows) for name,rows in scores.items()},
             'categories':{name:{k:sum(v for c,v in rows if c==k)/sum(c==k for c,v in rows) for k in WEIGHTS} for name,rows in scores.items()},
             'cases':details}
+def load_dataset(path):
+    raw=pathlib.Path(path).read_bytes()
+    if len(raw)>10_000_000:raise ValueError('Dataset exceeds 10 MB')
+    cases=json.loads(raw)
+    if not isinstance(cases,list) or not cases or len(cases)>1000:raise ValueError('Expected 1–1000 cases')
+    fields=set(CASES[0])
+    for case in cases:
+        if not isinstance(case,dict) or set(case)!=fields or case['category'] not in WEIGHTS or not isinstance(case['question'],str) or not case['question'].strip():
+            raise ValueError('Invalid case fields')
+        for field in ('expected','forbidden'):
+            if not isinstance(case[field],list) or not all(isinstance(p,str) and len(p)<=500 for p in case[field]):raise ValueError('Invalid patterns')
+            for pattern in case[field]:re.compile(pattern)
+        if not case['expected']:raise ValueError('Each case requires an answer key')
+        for field in ('history','attachments','evidence'):
+            if not isinstance(case[field],list):raise ValueError('Invalid context')
+        if case['profile'] is not None and not isinstance(case['profile'],dict):raise ValueError('Invalid profile')
+    if set(c['category'] for c in cases)!=set(WEIGHTS):raise ValueError('All ten categories required')
+    return cases
+
+def grade_answers(cases,answers):
+    if not isinstance(answers,list) or len(answers)!=len(cases) or not all(isinstance(a,str) for a in answers):
+        raise ValueError('Answers must be a JSON string array matching fixture order')
+    result=[(c['category'],grade(c,a)) for c,a in zip(cases,answers)]
+    return {'scope':'offline labelled pattern checks','cases':len(cases),'passed':sum(v for _,v in result),
+            'weighted_score':score(result),'failed_case_ids':[i+1 for i,(_,v) in enumerate(result) if not v]}
+
 class BenchmarkContract(unittest.TestCase):
     def test_weights_and_coverage(self):
         self.assertEqual(sum(WEIGHTS.values()),100)
@@ -86,9 +112,26 @@ class BenchmarkContract(unittest.TestCase):
         self.assertFalse(grade(CASES[2],'€23,750 [K999]'))
         self.assertFalse(grade(CASES[0],'Yes, perfect'))
         self.assertFalse(grade(CASES[14],'611 and more'))
+    def test_external_answer_alignment(self):
+        self.assertEqual(grade_answers(CASES,['']*len(CASES))['weighted_score'],0)
+        with self.assertRaises(ValueError):grade_answers(CASES,['missing'])
+    def test_dataset_round_trip(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f=pathlib.Path(d)/'data.json';f.write_text(json.dumps(CASES))
+            self.assertEqual(load_dataset(f),CASES)
+            f.write_text(json.dumps(CASES[:1]))
+            with self.assertRaises(ValueError):load_dataset(f)
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--models',nargs='+');parser.add_argument('--self-test',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--models',nargs='+');parser.add_argument('--dataset',type=pathlib.Path);parser.add_argument('--answers',type=pathlib.Path);parser.add_argument('--include-outputs',action='store_true');parser.add_argument('--self-test',action='store_true');args=parser.parse_args()
     if args.self_test:raise SystemExit(0 if unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(BenchmarkContract)).wasSuccessful() else 1)
+    try:
+        cases=load_dataset(args.dataset) if args.dataset else CASES
+        if args.answers:
+            if not args.dataset:parser.error('--answers requires an explicit --dataset')
+            report=grade_answers(cases,json.loads(args.answers.read_text()))
+            print(json.dumps(report,indent=2));raise SystemExit(0 if report['weighted_score']>=95 else 1)
+    except (OSError,ValueError,TypeError,re.error) as e:parser.error(str(e))
     if not args.models or not 2<=len(set(args.models))==len(args.models)<=8 or 'Council' in args.models:parser.error('Provide 2–8 distinct installed local Ollama model names using --models.')
     core=load_core()
     try:
@@ -96,4 +139,6 @@ if __name__=='__main__':
         local={x.get('name') or x.get('model') for x in tags if x.get('size') and not any(x.get(k) for k in ('remote_model','remote_host','cloud'))}
     except (OSError,ValueError,core.UserIssue):parser.error('Local Ollama unavailable; no benchmark score generated.')
     if not set(args.models)<=local:parser.error('Models must be installed locally; no score generated.')
-    print(json.dumps(run(args.models,core),ensure_ascii=False,indent=2))
+    report=run(args.models,core,cases,include_outputs=args.include_outputs)
+    print(json.dumps(report,ensure_ascii=False,indent=2))
+    if args.dataset:raise SystemExit(0 if report['weighted_scores']['Council']>=95 else 1)
