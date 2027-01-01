@@ -11,6 +11,7 @@ import 'gateway.dart';
 import 'reminder_parser.dart';
 import 'exact_math.dart';
 import 'phone_model.dart';
+import 'native_inference.dart';
 import 'conversation_context.dart';
 import 'council_context.dart';
 import 'document_context.dart';
@@ -506,7 +507,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   }
   Future<void> send() async {
     final talkOrigin=page==1;
-    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||!workspaceReady)return;
+    final file=attachment;final q=input.text.trim();if(q.isEmpty||busy||backupBusy||importingMemory||phoneChecking||!workspaceReady)return;
     if(RegExp(r'^/sign(?:\s|$)|\b(?:add|insert|place|stamp|apply|put)\b.{0,60}\bsignature\b|\bsign\s+(?:this|the|my)\s+(?:pdf|document|form|cfe)\b',caseSensitive:false).hasMatch(q)){
       toast('No document was edited. Visual PDF stamping is currently available only in the Mac app. Your inputs are preserved.');return;
     }
@@ -608,7 +609,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       if(!mounted||ticket!=generation)return;
       responseClock.stop();
       if(data['answer'] is! String || (data['answer'] as String).trim().isEmpty)throw StateError('Model returned no answer.');
-      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
+      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,if(onPhone&&!phoneCouncil&&phoneRequest?.metrics!=null)'performance':phoneRequest!.metrics,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
       await persist();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak&&ticket==generation)await speak(data['answer'].toString());
     }catch(e){if(mounted&&ticket==generation)setState((){messages.remove(turn);input.text=q;if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
     finally {if(mounted&&ticket==generation){responseClock.stop();setState((){busy=false;partial='';});phoneRequest=null;bottom();}}
@@ -635,7 +636,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(phoneChecking||paused)return false;
     setState(()=>phoneChecking=true);
     try{
-      final found=await PhoneModel().discover();
+      final found=await PhoneModel().discover(preferNative:auto);
       if(!mounted||paused)return false;
       setState((){
         phoneModels=found;
@@ -655,13 +656,30 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     await showModalBottomSheet<void>(context:context,showDragHandle:true,isScrollControlled:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,0,24,24),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text('Phone intelligence',style:Theme.of(ctx).textTheme.headlineSmall),
       const SizedBox(height:8),
-      if(phoneModels.isEmpty)...[
-        const Text('One-time setup: install Termux from its official GitHub or F-Droid, then paste these commands into Termux. The model download needs internet once. Chat runs locally afterwards.'),
+      FilledButton.icon(onPressed:()async{
+        Navigator.pop(ctx);
+        if(!await NativeInference.available()){if(mounted)toast('Native engine is unavailable in this build.');return;}
+        if(!mounted)return;
+        setState(()=>phoneChecking=true);
+        try{
+          final id=await NativeInference.importModel();
+          if(!mounted||id==null)return;
+          final found=await PhoneModel().discover(preferNative:true);
+          if(!mounted)return;
+          setState((){phoneModels=found;phoneChoice=found.firstWhere((m)=>m.id==id&&m.provider==PhoneProvider.native);mode='phone';phoneConfirmed=false;});
+          toast('Local model imported. No Termux required.');
+        }catch(e){if(mounted)toast(e is PlatformException?e.message??'Model import failed':'Model import failed.');}
+        finally{if(mounted)setState(()=>phoneChecking=false);}
+      },icon:const Icon(Icons.download),label:const Text('Import local GGUF model')),
+      const Text('Use an instruct GGUF (Qwen2.5 1.5B or 3B Q4 recommended). Download the file from its trusted publisher, then import once. No external terminal is needed. Native text inference is CPU-first.'),
+      TextButton(onPressed:()async{try{await NativeInference.openModelPage();}catch(_){if(mounted)toast('Open Hugging Face and search Qwen2.5-1.5B-Instruct-GGUF.');}},child:const Text('Get Qwen 1.5B model (publisher website)')),
+      if(phoneModels.isEmpty)ExpansionTile(title:const Text('Optional external runtime (advanced)'),children:[
+        const Text('Optional legacy setup: install Termux from its official GitHub or F-Droid, then paste these commands into Termux. The model download needs internet once. Chat runs locally afterwards.'),
         const SizedBox(height:12),SelectableText(setupCommand,style:const TextStyle(fontFamily:'monospace',fontSize:12)),
         FilledButton.icon(onPressed:()async{await Clipboard.setData(const ClipboardData(text:setupCommand));toast('Setup commands copied');},icon:const Icon(Icons.copy),label:const Text('Copy setup commands')),
         OutlinedButton(onPressed:(){Navigator.pop(ctx);checkPhone();},child:const Text('I have installed the model · Check again')),
         const Text('Also supports a trusted llama.cpp server on port 8080. No automatic download or cloud fallback.'),
-      ]else...[
+      ])else...[
         const Text('Installed models detected. Select the model you want to use.'),
         for(final m in phoneModels)ListTile(leading:Icon(m.key==phoneChoice?.key?Icons.check_circle:Icons.memory),title:Text(m.id),subtitle:Text(m.provider.name),onTap:(){setState((){phoneChoice=m;mode='phone';phoneConfirmed=false;});Navigator.pop(ctx);}),
         FilledButton(onPressed:phoneChoice==null?null:(){Navigator.pop(ctx);if(!mounted)return;setState(()=>mode='phone');},child:const Text('Use selected model')),
@@ -673,7 +691,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     phoneRequest=PhoneModel();
     final engine=phoneRequest!;
     // Discovery only; no prompt goes out until an installed model has been chosen.
-    final found=phoneModels.isEmpty?await engine.discover():phoneModels;
+    final found=phoneModels.isEmpty?await engine.discover(preferNative:phoneChoice==null||phoneChoice?.provider==PhoneProvider.native):phoneModels;
     if(ticket!=generation||!mounted)throw StateError('Cancelled');
     final previous=phoneChoice?.key;
     if(found.isEmpty){setState((){phoneModels=[];phoneConfirmed=false;});throw StateError('No local model');}
@@ -795,6 +813,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         if((m['warning'] as String? ?? '').isNotEmpty)Text(m['warning'],style:Theme.of(context).textTheme.bodySmall),
         if(m['web']==true)TextButton.icon(onPressed:busy?null:()=>summarizeWeb(m),icon:const Icon(Icons.summarize_outlined),label:const Text('Summarize on this phone')),
         if(!user&&m['contextAudit'] is Map)contextDetails(m['contextAudit'] as Map),
+        if(!user&&m['performance'] is Map)ExpansionTile(title:const Text('Inference performance'),children:[for(final entry in (m['performance'] as Map).entries)if(entry.value is num)ListTile(dense:true,title:Text(entry.key),trailing:Text((entry.value as num).toStringAsFixed(entry.value is int?0:2)))]),
         if(!user&&m['elapsedMs'] is int)Text('${(m['elapsedMs']/1000).toStringAsFixed(1)} s · ${m['engine']??'Local response'}',style:Theme.of(context).textTheme.labelSmall),
         if(!user)IconButton(tooltip:voiceActive?'Stop voice':'Read aloud',icon:Icon(voiceActive?Icons.stop_circle_outlined:Icons.volume_up_outlined,size:18),onPressed:voiceActive?stopVoice:()=>speak(m['content'] as String)),
         if(!user)IconButton(tooltip:'Copy answer',icon:const Icon(Icons.copy_outlined,size:18),onPressed:()async{await Clipboard.setData(ClipboardData(text:m['content'] as String));toast('Copied');})

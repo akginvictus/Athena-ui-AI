@@ -13,6 +13,21 @@ class BrowserContext(unittest.TestCase):
     def run_js(self,js):
         result=subprocess.run(['node','-'],input=js,text=True,capture_output=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stderr)
+    def test_inference_metrics(self):
+        if 'v13.4' not in file.name:
+            self.skipTest("Introduced in v13.4")
+        self.run_js("""
+const assert=require('node:assert/strict');
+const active={message:{content:'',info:{}},box:null};
+const checkAnswer=x=>x,formatReply=()=>{},keepBottom=false,scrollEnd=()=>{};
+const mergeSegment=(p,x)=>p+x,answerOnly=x=>x;
+"""+source[source.index('async function readReply('):source.index('function signatureRequest(')]+"""
+(async()=>{
+ const event={message:{content:'Verified response'},done:true,done_reason:'stop',load_duration:1000000000,prompt_eval_duration:500000000,eval_duration:2000000000,eval_count:24,prompt_eval_count:8};
+ const response={body:new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(JSON.stringify(event)+'\\n'));c.close()}})};
+ await readReply(response,active);assert.equal(active.message.info.loadMs,1000);assert.equal(active.message.info.prefillMs,500);assert.equal(active.message.info.decodeMs,2000);assert.equal(active.message.info.generatedTokens,24);assert.equal(active.message.content,'Verified response');
+})().catch(e=>{console.error(e);process.exit(1)});
+""")
     def test_exact_numeric_contract(self):
         self.run_js("const assert=require('node:assert/strict');"+extract('exactMath','async function requestReply')+"""
 assert.equal(exactMath('100 + 70'), '170');

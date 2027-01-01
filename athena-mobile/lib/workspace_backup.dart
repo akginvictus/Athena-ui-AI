@@ -16,6 +16,10 @@ Map<String,dynamic> validatedWorkspace(String raw){
       for(final key in ['warning','engine','webQuestion']){if(m[key]!=null&&m[key] is! String)throw const FormatException('Invalid message metadata');}
       if(m['createdAt']!=null&&(m['createdAt'] is! int||m['createdAt']<0))throw const FormatException('Invalid message timestamp');
       if(m['elapsedMs']!=null&&m['elapsedMs'] is! int)throw const FormatException('Invalid duration');
+      if(m['performance']!=null){
+        final p=m['performance'];const allowed={'requestMs','firstTextMs','load_duration','prompt_eval_duration','eval_duration','total_duration','first_token_ns','prompt_eval_count','eval_count','tokensPerSecond'};
+        if(p is! Map||p.entries.any((e)=>!allowed.contains(e.key)||e.value is! num||!(e.value as num).isFinite||e.value<0))throw const FormatException('Invalid inference measurement');
+      }
       if(m['contextAudit']!=null){
         final a=m['contextAudit'];
         if(a is! Map||a['schemaVersion']!=1||a['model'] is! String||a['tokenCountMethod']!='utf8_json_bytes')throw const FormatException('Invalid context manifest');

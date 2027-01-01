@@ -135,6 +135,7 @@ class ReminderReceiver: BroadcastReceiver() {
     }
 }
 class MainActivity: FlutterActivity() {
+    private var modelPicker:MethodChannel.Result?=null
     private var memoryPicker:MethodChannel.Result?=null
     private var memoryFolder=false
     private fun pickMemory(folder:Boolean,result:MethodChannel.Result){
@@ -148,6 +149,13 @@ class MainActivity: FlutterActivity() {
     }
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==7012){
+            val result=modelPicker?:return;modelPicker=null
+            val uri=data?.data
+            if(resultCode!=RESULT_OK||uri==null)result.success(null)
+            else NativeRuntime.importModel(applicationContext,uri,result)
+            return
+        }
         if(requestCode!=7011)return
         val result=memoryPicker?:return
         memoryPicker=null
@@ -295,11 +303,29 @@ class MainActivity: FlutterActivity() {
         speech?.cancel();speech?.destroy();speech=null;pending?.success(null)
         super.onStop()
     }
-    override fun onDestroy(){speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
+    override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=20)NativeRuntime.releaseWhenIdle()}
+    override fun onDestroy(){NativeRuntime.cancel();NativeRuntime.releaseWhenIdle();speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
 
     override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val inference=MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"athena/inference")
+        inference.setMethodCallHandler { call,result ->
+            when(call.method){
+                "catalog" -> result.success(NativeRuntime.catalog(this))
+                "available" -> result.success(NativeRuntime.available)
+                "modelPage" -> try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/main")));result.success(null)}
+                    catch(_:Exception){result.error("NATIVE","No browser available.",null)}
+                "import" -> {
+                    if(modelPicker!=null||!NativeRuntime.available){result.error("NATIVE","Model picker unavailable.",null)}
+                    else try{modelPicker=result;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)},7012)}
+                    catch(_:Exception){modelPicker=null;result.error("NATIVE","Could not open file picker.",null)}
+                }
+                "answer" -> NativeRuntime.answer(applicationContext,call.arguments as Map<*,*>,inference,result)
+                "cancel" -> {NativeRuntime.cancel();result.success(null)}
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"athena/local").setMethodCallHandler { call,result ->
             try{
                 when(call.method){

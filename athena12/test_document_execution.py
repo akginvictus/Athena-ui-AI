@@ -1,11 +1,11 @@
 """Synthetic fixtures only. Owner Golden Dataset is unchanged."""
-import hashlib, importlib.util, io, json, pathlib, tempfile, unittest, shutil, subprocess
+import hashlib, importlib.util, io, json, pathlib, tempfile, unittest, shutil, subprocess, os
 from contextlib import closing
 from PIL import Image,ImageDraw,ImageChops
 from reportlab.pdfgen import canvas
 from pypdf import PdfReader
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('athena_document_execution',ROOT/'Athena.v13.3.py')
+spec=importlib.util.spec_from_file_location('athena_document_execution',ROOT/os.environ.get('ATHENA_TEST_FILE','Athena.v13.3.py'))
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 class ReceiptTests(unittest.TestCase):
     def setUp(self):
