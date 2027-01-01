@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/main.dart';
+import 'package:athena_mobile/native_inference.dart';
 import 'package:athena_mobile/exact_math.dart';
 import 'package:athena_mobile/gateway.dart';
 import 'package:athena_mobile/web_search.dart';
@@ -118,6 +119,9 @@ void main(){
     expect(tester.takeException(),isNull);
   });
   testWidgets('single local Nano Council falls back without Mac and records actual model', (tester) async {
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(NativeInference.channel,(call)async=>call.method=='catalog'?[]:null);
+    addTearDown(()=>messenger.setMockMethodCallHandler(NativeInference.channel,null));
     tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(native,(call)async{
