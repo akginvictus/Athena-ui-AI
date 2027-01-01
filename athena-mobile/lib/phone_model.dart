@@ -163,7 +163,7 @@ Map<String,dynamic> performanceMetrics(Map raw,int? first,int total){
   for(final key in ['load_duration','prompt_eval_duration','eval_duration','total_duration','first_token_ns']){
     final value=raw[key];if(value is int&&value>=0)result[key]=value;
   }
-  for(final key in ['prompt_eval_count','eval_count']){
+  for(final key in ['prompt_eval_count','eval_count','appPssBeforeKiB','appPssAfterKiB','thermalBefore','thermalAfter']){
     final value=raw[key];if(value is int&&value>=0)result[key]=value;
   }
   final n=result['eval_count'],d=result['eval_duration'];

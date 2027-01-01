@@ -37,6 +37,11 @@ void main(){
     expect(result,'€!');expect(deltas.join(),'€!');expect(model.metrics!['tokensPerSecond'],4.0);
     await expectLater(model.answer('image',[],catalog:[local],imagePath:'ignored'),throwsUnsupportedError);
   });
+  test('resource metrics allow only numeric samples',(){
+    final m=performanceMetrics({'appPssBeforeKiB':1024,'appPssAfterKiB':2048,'thermalBefore':1,'thermalAfter':2,'secret':'private','eval_count':2,'eval_duration':500000000},10,510);
+    expect(m['appPssBeforeKiB'],1024);expect(m['thermalAfter'],2);
+    expect(m['tokensPerSecond'],4.0);expect(m.containsKey('secret'),false);
+  });
   test('performance receipt excludes arbitrary data and division by zero',(){
     expect(performanceMetrics({'eval_count':42,'eval_duration':0,'prompt':'secret'},12,40),{'requestMs':40,'firstTextMs':12,'eval_count':42,'eval_duration':0});
   });

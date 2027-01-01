@@ -1769,7 +1769,7 @@ function updateControls(){
  for(const id of ['tone','windowSize','recall','fileScope','webPolicy','provider','autoContinue','semantic','pickModel','quickModel'])$(id).disabled=busy||!hydrated;
  const send=$('send');
  send.hidden=(!busy&&!hasInput)||dict;
- send.classList.toggle('stop',busy);send.disabled=!busy&&(!hasInput||(!model&&!signatureRequest(field.value.trim()))||!hydrated||!!uploading);
+ send.classList.toggle('stop',busy);send.disabled=!busy&&(!hasInput||(!model&&!signatureRequest(field.value.trim())&&!directEligible(field.value.trim()))||!hydrated||!!uploading);
  $('attach').disabled=!!chat?.temporary||busy||!hydrated||dict||!!uploading;
 
  const t=busy?'Stop reply':'Send message';send.setAttribute('aria-label',t);send.title=t;
@@ -3489,8 +3489,17 @@ function mergeSegment(prefix,text){
  const spacer=/[\s([{/-]$/.test(prefix)||/^[\s.,!?:;)\]}’'—/-]/.test(text)?'':' ';
  return prefix+spacer+text
 }
+function exactDate(input,now=new Date()){
+ const q=input.trim().toLowerCase().replace(/[?.!]$/,'');
+ const days={'what is today’s date':0,"what is today's date":0,'what is the date today':0,"what is today's date in iso format":0,"what is tomorrow's date":1,"what was yesterday's date":-1,"today's date":0,'what date is it':0,'what is the current date':0};
+ if(!Object.prototype.hasOwnProperty.call(days,q))return null;
+ const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+days[q],12);
+ return [String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
+function exactTask(input,now=new Date()){return exactMath(input)??exactDate(input,now)}
+function directEligible(input){return !knowledgeEnabled()&&!chat?.uploads?.length&&$('researchMode').value==='off'&&exactTask(input)!==null}
 function exactMath(input){
- const q=input.trim().toLowerCase();
+ const q=input.trim().toLowerCase().replace(/\b(?:times|multiplied by)\b/g,'*').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-');
  const math=q.match(/^(?:what is\s+|calculate\s+)?(-?\d{1,7})\s*([+*×-])\s*(-?\d{1,7})\s*[?=.]?$/);
  if(math){const a=Number(math[1]),b=Number(math[3]);return String(math[2]==='+'?a+b:math[2]==='-'?a-b:a*b)}
  const cmp=q.match(/^(?:which is (?:larger|bigger|greater),?\s+)(-?\d{1,7})\s+(?:or|and)\s+(-?\d{1,7})\s*\?$/)||q.match(/^(-?\d{1,7})\s+(-?\d{1,7})\s+who is bigger\s*\??$/);
@@ -3654,7 +3663,7 @@ async function readReply(response,job,prefix=''){
 }
 function signatureRequest(text){return /^\/sign(?:\s|$)/i.test(text)||/\b(?:add|insert|place|stamp|apply|put)\b.{0,60}\bsignature\b|\bsign\s+(?:this|the|my)\s+(?:pdf|document|form|cfe)\b/i.test(text)}
 async function startReply(retry=false,voice=false,resume=false,webReady=false){
- if(screen!=='chat'||uploading||active||!hydrated||(!voice&&mode)||!chat||(!model&&!signatureRequest(field.value.trim())))return;
+ if(screen!=='chat'||uploading||active||!hydrated||(!voice&&mode)||!chat||(!model&&!signatureRequest(field.value.trim())&&!directEligible(field.value.trim())))return;
  if(tracking||making){notify('Finish or cancel the media render before chatting.');return}
  if(problem||chat.failed){notify('Resolve the save error first.');return}
  if(!voice)stopSpeech();
@@ -3671,7 +3680,7 @@ async function startReply(retry=false,voice=false,resume=false,webReady=false){
   if(creative&&!knowledgeEnabled()&&!chat.temporary&&!mode&&!voice&&!chat.uploads?.length){
    offerStudio(creative);return
   }
-  if(!signatureRequest(text)&&!knowledgeEnabled()&&!webReady&&webIntent(text)&&!(await prepareWeb(text,voice)))return;
+  if(!signatureRequest(text)&&!directEligible(text)&&!knowledgeEnabled()&&!webReady&&webIntent(text)&&!(await prepareWeb(text,voice)))return;
   if(!chat.temporary&&!chat.messages.length&&!chat.renamed)chat.title=Array.from(text.replace(/\s+/g,' ')).slice(0,68).join('');
   chat.messages.push({role:'user',content:text,files:chat.uploads||[],mode:voice?'voice':chat.dictated?'dictation':'text',sent:Date.now()});chat.uploads=[];showFiles();$('fileError').hidden=true;chat.dictated=false;chat.draft='';field.value=''
  }
@@ -3704,6 +3713,8 @@ async function startReply(retry=false,voice=false,resume=false,webReady=false){
    if(job!==active)return;
    message.artifact=result;message.content='Visual signature copy created and verified on this Mac. Original unchanged. Review the placement before using or submitting the PDF.';return
   }
+  const direct=!knowledgeEnabled()&&!(chat.messages.at(-2).files||[]).length&&$('researchMode').value==='off'?exactTask(signText):null;
+  if(direct!==null){checking=false;message.content=direct;message.info={model:'Athena · exact local utility',window:0,turns:0,earlier:0,other:0,files:0,direct:true};return message}
   if(councilMode&&!chat.temporary){
    checking=false;const mode=councilMode,models=councilModels.slice();
    job.message.info={model:'Local council',window:4096,turns:0,earlier:0,other:0,files:0,review:'Independent local drafts; not external research or factual verification.'};

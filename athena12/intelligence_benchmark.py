@@ -48,7 +48,7 @@ def score(rows):
     if any(not v for v in by.values()):return None
     return round(sum(WEIGHTS[k]*sum(v)/len(v) for k,v in by.items()),2)
 def load_core():
-    spec=importlib.util.spec_from_file_location('athena_benchmark_core',ROOT/'Athena.v13.3.py')
+    spec=importlib.util.spec_from_file_location('athena_benchmark_core',ROOT/'Athena.v13.4.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 def run(models,core):
     # Compare Council with precisely the independent drafts that were actually

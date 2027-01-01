@@ -515,9 +515,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(draft!=null){await taskDialog(draft:draft);return;}
     if(file==null&&RegExp(r'^remind me\b',caseSensitive:false).hasMatch(q)){await taskDialog();return;}
     if(paused){toast('Athena is paused. Resume to continue.');return;}
-    final exact=file==null&&activeDocument==null&&['nano','phone'].contains(mode)?exactMath(q):null;
+    final exact=file==null&&activeDocument==null&&localImage==null&&(['general','nano','phone','compare','consensus'].contains(mode)||phoneCouncil)?exactTask(q):null;
     if(exact!=null){
-      setState((){messages.add({'role':'user','content':q,'local':true});messages.add({'role':'assistant','content':exact,'local':true,'engine':'Athena · exact calculation','elapsedMs':0});input.clear();});
+      setState((){messages.add({'role':'user','content':q,'local':true});messages.add({'role':'assistant','content':exact,'local':true,'engine':'Athena · exact local utility','elapsedMs':0});input.clear();});
       await persist();bottom();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak)await speak(exact);return;
     }
     if(file==null&&RegExp(r'^(hi|hello|hey|good morning|good evening)[!. ]*$',caseSensitive:false).hasMatch(q)){
@@ -784,7 +784,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         Navigator.pop(ctx,ReminderDraft(title.trim(),when,daily));
       },child:const Text('Schedule'))])));
     if(chosen==null||!mounted)return;
-    try{final result=await native.invokeMethod<String>('schedule',{'id':chatId(),'title':chosen.title,'time':chosen.when.millisecondsSinceEpoch,'daily':chosen.daily});if(!mounted)return;if(draft!=null)input.clear();await loadTasks();toast(result??'Reminder saved');}
+    try{final id=chatId();final result=await native.invokeMethod<String>('schedule',{'id':id,'title':chosen.title,'time':chosen.when.millisecondsSinceEpoch,'daily':chosen.daily});if(!mounted)return;await loadTasks();if(!mounted)return;if(result==null||!tasks.any((t)=>t['id']==id&&t['time']==chosen.when.millisecondsSinceEpoch)){toast('Reminder status could not be verified. Check scheduled reminders before retrying.');return;}if(draft!=null)input.clear();toast(result);}
     catch(_){toast('Reminder could not be saved. Check notification and alarm permissions.');}
   }
   Future<void> dailyReview()async{

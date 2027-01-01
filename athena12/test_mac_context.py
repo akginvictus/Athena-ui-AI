@@ -28,6 +28,14 @@ const mergeSegment=(p,x)=>p+x,answerOnly=x=>x;
  await readReply(response,active);assert.equal(active.message.info.loadMs,1000);assert.equal(active.message.info.prefillMs,500);assert.equal(active.message.info.decodeMs,2000);assert.equal(active.message.info.generatedTokens,24);assert.equal(active.message.content,'Verified response');
 })().catch(e=>{console.error(e);process.exit(1)});
 """)
+    def test_shared_utility_contract(self):
+        if 'v13.4' not in file.name:
+            self.skipTest("Introduced in v13.4")
+        cases=pathlib.Path('athena-mobile/test/utility_cases.json').read_text()
+        self.run_js("const assert=require('node:assert/strict');const cases="+cases+";"+extract('exactDate','async function requestReply')+"""
+for(const [q,expected] of cases)assert.equal(exactTask(q,new Date(2028,1,29,23)),expected,q);
+assert.equal(exactDate("what is tomorrow's date",new Date(2027,11,31)),'2028-01-01');
+""")
     def test_exact_numeric_contract(self):
         self.run_js("const assert=require('node:assert/strict');"+extract('exactMath','async function requestReply')+"""
 assert.equal(exactMath('100 + 70'), '170');

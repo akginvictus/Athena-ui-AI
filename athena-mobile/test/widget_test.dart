@@ -15,6 +15,21 @@ void main(){
     expect(exactMath('Compare that with 8'),isNull);
     expect(exactMath('1+2 and search web'),isNull);
   });
+  testWidgets('direct utility works without a model or Mac connection', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    final calls=<String>[];final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(native,(call)async{calls.add(call.method);return call.method=='tasks'?'[]':null;});
+    messenger.setMockMethodCallHandler(NativeInference.channel,(call)async{calls.add(call.method);return call.method=='catalog'?[]:null;});
+    addTearDown(()=>messenger.setMockMethodCallHandler(NativeInference.channel,null));
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'What is 47 times 13?');
+    await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
+    expect(find.text('611',findRichText:true),findsOneWidget);
+    expect(calls, isNot(contains('nanoAnswer')));
+    expect(calls, isNot(contains('answer')));
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('Talk uses current chat and drops cancelled recognition', (tester) async {
     tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);

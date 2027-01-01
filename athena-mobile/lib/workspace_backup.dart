@@ -17,7 +17,7 @@ Map<String,dynamic> validatedWorkspace(String raw){
       if(m['createdAt']!=null&&(m['createdAt'] is! int||m['createdAt']<0))throw const FormatException('Invalid message timestamp');
       if(m['elapsedMs']!=null&&m['elapsedMs'] is! int)throw const FormatException('Invalid duration');
       if(m['performance']!=null){
-        final p=m['performance'];const allowed={'requestMs','firstTextMs','load_duration','prompt_eval_duration','eval_duration','total_duration','first_token_ns','prompt_eval_count','eval_count','tokensPerSecond'};
+        final p=m['performance'];const allowed={'requestMs','firstTextMs','load_duration','prompt_eval_duration','eval_duration','total_duration','first_token_ns','prompt_eval_count','eval_count','appPssBeforeKiB','appPssAfterKiB','thermalBefore','thermalAfter','tokensPerSecond'};
         if(p is! Map||p.entries.any((e)=>!allowed.contains(e.key)||e.value is! num||!(e.value as num).isFinite||e.value<0))throw const FormatException('Invalid inference measurement');
       }
       if(m['contextAudit']!=null){

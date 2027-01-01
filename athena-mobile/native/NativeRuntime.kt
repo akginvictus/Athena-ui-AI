@@ -76,9 +76,21 @@ object NativeRuntime {
                 val memory=android.app.ActivityManager.MemoryInfo().also{am.getMemoryInfo(it)}
                 // Conservative guard: avoid loading a model larger than available RAM headroom.
                 require(!memory.lowMemory&&file.length()<memory.totalMem/2)
+                val power=context.getSystemService(android.os.PowerManager::class.java)
+                val thermalBefore=if(android.os.Build.VERSION.SDK_INT>=29)power.currentThermalStatus else null
+                if(thermalBefore!=null&&thermalBefore>=android.os.PowerManager.THERMAL_STATUS_SEVERE){
+                    main.post{result.error("NATIVE_THERMAL","Phone is too hot for local model generation. Let it cool first.",null)}
+                    return@execute
+                }
+                val pssBefore=android.os.Debug.getPss()
                 stream={bytes->main.post{channel.invokeMethod("delta",mapOf("request" to request,"bytes" to bytes))}}
                 val stats=generate(file.absolutePath,roles,contents,(args["limit"] as? Int?:256).coerceIn(1,512),minOf(4,Runtime.getRuntime().availableProcessors()),args["keep"]==true)
-                main.post{result.success(mapOf("load_duration" to stats[0],"prompt_eval_duration" to stats[1],"eval_duration" to stats[2],"prompt_eval_count" to stats[3],"eval_count" to stats[4],"first_token_ns" to stats[5],"total_duration" to stats[6]))}
+                val report=mutableMapOf<String,Long>("load_duration" to stats[0],"prompt_eval_duration" to stats[1],"eval_duration" to stats[2],"prompt_eval_count" to stats[3],"eval_count" to stats[4],"first_token_ns" to stats[5],"total_duration" to stats[6],"appPssBeforeKiB" to pssBefore,"appPssAfterKiB" to android.os.Debug.getPss())
+                if(android.os.Build.VERSION.SDK_INT>=29&&thermalBefore!=null){
+                    report["thermalBefore"]=thermalBefore.toLong()
+                    report["thermalAfter"]=power.currentThermalStatus.toLong()
+                }
+                main.post{result.success(report)}
             }catch(_:Exception){main.post{result.error("NATIVE","Native inference failed or cancelled. Try a smaller instruct GGUF; your request is preserved.",null)}}
             finally{stream=null;idle=worker.schedule({unload()},5,TimeUnit.MINUTES);busy.set(false)}
         }

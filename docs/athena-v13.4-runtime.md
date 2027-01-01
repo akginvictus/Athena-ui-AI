@@ -13,3 +13,23 @@ Parent 67bcb75b425c16ccf47da2376f883bbd16d31242. This is a staged candidate, not
 2. Run five cold and 20 warm short prompts; record first text, load, prefill, decode, tokens/s. Repeat same GGUF/quantization and prompt on optional Ollama with Termux foreground/background; compare medians and p95. No cloud requests during local test.
 3. Switch chats and models, verify full recent turn carried forward; test cancellation during load and stream, restart, fold/unfold, screen lock and thermal pressure for 15 minutes. Native foreground chat must not require external app or system battery exemptions; Android can suspend background work.
 4. Verify current chat, memory, attachments, reminders, Council, Mac connection and rollback. Run owner's Golden Dataset. Stage remains open until 100% essential context, no critical regressions and agreed performance targets (warm TTFT <=3 s and suitable 3B >=15 tok/s) are measured.
+
+## Incremental intelligence contract
+See root AGENTS.md. No production claim until all gates pass.
+
+| ID | Status | Implementation / test |
+|---|---|---|
+| P0-1 | PARTIAL | Embedded pinned CPU runtime; native device performance UNVERIFIED |
+| P0-2 | PARTIAL | Native timing, app PSS before/after, Android thermal status and severe thermal admission guard; Mac inference timing. Peak RSS, battery and hardware counters UNVERIFIED |
+| P0-3 / ATH-QA-039 | PARTIAL | Exact local civil date and bounded arithmetic before model lookup, including disconnected general chat and Council. Shared 20-case utility fixture, year rollover. Full device/long-chat gate UNVERIFIED |
+| ATH-QA-040/041 | PARTIAL | Ambiguous tasks go to existing model/context route; explicit corrections depend on model and history. No universal deterministic semantic reducer. |
+| P0-4 | PARTIAL | Existing memory/context and evidence checks preserved; Golden Dataset pending |
+| P0-5 | PARTIAL | Existing verified PDF receipts; Android reminder confirmation requires schedule result and matching stored ID/time. Native cancellation retained. OS delivery is not guaranteed by readback. |
+| P1-router/cache/residency | PARTIAL | Direct utility router and existing explicit model selection, bounded context, idle model residency. KV reuse/adaptive semantic router not yet implemented |
+| P1-voice | BLOCKED | Existing voice preserved; TinyASR integration requires verified upstream ABI, offline packs and device tests |
+| P1-acceleration | BLOCKED | CPU baseline first; no GPU/NPU claim |
+| GATE-Mac | TESTED | Self-test and extracted browser contracts executed locally |
+| GATE-Android | UNVERIFIED | Changed candidate requires fresh Flutter/native APK CI |
+| GATE-device | BLOCKED | Physical M5/Fold7 and owner Golden Dataset not available here |
+
+Direct date uses the device's local civil clock, not a model or network. Unsupported/ambiguous arithmetic, timezone requests, attachment-dependent questions and explicit web requests are not intercepted. A read-back is verification of the stored reminder, not proof it will fire. Native PSS samples describe this application process, not peak memory or GPU/NPU utilisation.
