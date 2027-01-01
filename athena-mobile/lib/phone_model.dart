@@ -14,6 +14,25 @@ class LocalModel {
   String get label => '${provider==PhoneProvider.ollama?'Ollama':provider==PhoneProvider.native?'Native CPU':'llama.cpp'} · $id';
 }
 
+/// Immutable per-discovery snapshot; O(n) creation, average O(1) lookups.
+class LocalModelIndex {
+  LocalModelIndex(Iterable<LocalModel> source): models=List.unmodifiable(source){
+    final entries=<String,LocalModel>{};
+    for(final model in models){entries.putIfAbsent(model.key,()=>model);}
+    byKey=Map.unmodifiable(entries);
+  }
+  final List<LocalModel> models;
+  late final Map<String,LocalModel> byKey;
+  LocalModel require(String key)=>byKey[key]??(throw StateError('Selected model is not available.'));
+}
+
+/// Only probe providers explicitly selected; automatic discovery stays available.
+Set<PhoneProvider>? councilProviders(List<String> selected){
+  if(selected.isEmpty)return null;
+  final keys=selected.toSet();
+  return {for(final provider in PhoneProvider.values)if(keys.any((key)=>key.startsWith('${provider.name}:')))provider};
+}
+
 /// Local-only transport: fixed loopback endpoints, no redirects, proxies, or
 /// automatic downloads. The user must trust the runtime and disable its cloud mode.
 class PhoneModel {
@@ -68,14 +87,15 @@ class PhoneModel {
       }
       return jsonDecode(utf8.decode(bytes)) as Map<String,dynamic>;
     },timeout:timeout);
-  Future<List<LocalModel>> discover({bool preferNative=false}) async{
+  Future<List<LocalModel>> discover({bool preferNative=false,Set<PhoneProvider>? only}) async{
     final found=<LocalModel>[];
-    for(final row in await NativeInference.catalog()){
+    if(only==null||only.contains(PhoneProvider.native))for(final row in await NativeInference.catalog()){
       final id=row['id'],size=row['size'];
       if(id is String&&size is int&&size>0)found.add(LocalModel(PhoneProvider.native,id,size));
     }
-    if(preferNative&&found.isNotEmpty)return found;
+    if(only==null&&preferNative&&found.isNotEmpty)return found;
     for(final p in [PhoneProvider.ollama,PhoneProvider.llama]){
+      if(only!=null&&!only.contains(p))continue;
       if(_cancelled)throw StateError('Cancelled');
       try{
         final data=await _json(p,p==PhoneProvider.ollama?'/api/tags':'/v1/models',null,const Duration(seconds:4));
@@ -94,11 +114,11 @@ class PhoneModel {
     if(models.isEmpty)throw StateError('No local chat models detected.');
     return models.first.id;
   }
-  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const [],ContextManifest? prepared}) async{
+  Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,LocalModelIndex? catalogIndex,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const [],ContextManifest? prepared}) async{
     metrics=null;
-    final models=catalog??await discover(preferNative:selected==null||selected.provider==PhoneProvider.native);
-    if(models.isEmpty)throw StateError('No local chat models detected.');
-    final chosen=selected==null?models.first:models.firstWhere((m)=>m.key==selected.key,orElse:()=>throw StateError('Selected model is not available.'));
+    final index=catalogIndex??LocalModelIndex(catalog??await discover(preferNative:selected==null||selected.provider==PhoneProvider.native,only:selected==null?null:{selected.provider}));
+    if(index.models.isEmpty)throw StateError('No local chat models detected.');
+    final chosen=selected==null?index.models.first:index.require(selected.key);
     final capacity=chosen.provider==PhoneProvider.llama?3000:5200;
     final profile=personalProfileContext(memory,q,capacity);
     final policy=phonePolicy+(profile.isEmpty?'':' User-provided personal context: '+profile);

@@ -293,16 +293,21 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   }
   Future<String> runPhoneCouncil(String q,List<Map<String,String>> h,int ticket,{Map? document,String? imagePath})async{
     final engine=PhoneModel();phoneRequest=engine;
-    final catalog=await engine.discover();
     String state='unavailable';
     try{state=await native.invokeMethod<String>('nanoStatus')??'unavailable';}catch(_){}
     void check(){if(ticket!=generation||!mounted)throw StateError('Cancelled');}
     check();
-    final chosen=<String>[if(state=='available')'nano',...catalog.map((m)=>m.key)];
+    final selectedProviders=councilProviders(phoneSelected);
+    final catalog=await engine.discover(only:selectedProviders,preferNative:state=='available');
+    check();
+    final index=LocalModelIndex(catalog);
+    final chosen=<String>[if(state=='available')'nano',...index.byKey.keys];
+    final available=chosen.toSet();
     final configured=phoneSelected.isEmpty?chosen.take(2).toList():phoneSelected;
-    final members=configured.where(chosen.contains).take(4).toList();
+    final members=configured.where(available.contains).take(4).toList();
+    final memberSet=members.toSet();
     if(members.isEmpty)throw StateError('No selected local Council model is available. Open Settings → Council members.');
-    String label(String id)=>id=='nano'?'Gemini Nano':catalog.where((m)=>m.key==id).firstOrNull?.label??id;
+    String label(String id)=>id=='nano'?'Gemini Nano':index.byKey[id]?.label??id;
     final capacity=members.any((id)=>id.startsWith('llama:'))?3000:5200;
     final evidenceIds=<String>[], evidenceText=<String,String>{};
     final prompt=document==null?q:documentPrompt(q,document,budget:800,evidenceIds:evidenceIds,evidenceText:evidenceText);
@@ -313,11 +318,11 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       check();
       final String? x;
       if(id=='nano'){x=imagePath==null?await native.invokeMethod<String>('nanoAnswer',jsonEncode(context.messages)):await native.invokeMethod<String>('nanoVision',{'path':imagePath,'prompt':jsonEncode(context.messages)});}
-      else{x=await engine.answer(q,h,selected:catalog.firstWhere((m)=>m.key==id),catalog:catalog,keepWarm:false,prepared:context,imagePath:imagePath);}
+      else{x=await engine.answer(q,h,selected:index.require(id),catalogIndex:index,keepWarm:false,prepared:context,imagePath:imagePath);}
       check();if(x==null||x.trim().isEmpty)throw StateError('Empty model answer');return x;
     }
     final results=<String,String>{};
-    final failed=<String>[for(final id in configured.where((id)=>!members.contains(id)))label(id)];
+    final failed=<String>[for(final id in configured.where((id)=>!memberSet.contains(id)))label(id)];
     for(final id in members){
       check();setState(()=>partial='Reviewing with ${label(id)}…');
       try{final draft=await answer(id,base);if(document!=null&&!councilCitationIdsValid(draft,evidenceIds,'D'))throw StateError('Unknown document citation');results[id]=draft;}catch(_){check();failed.add(label(id));}
@@ -696,10 +701,11 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(ticket!=generation||!mounted)throw StateError('Cancelled');
     final previous=phoneChoice?.key;
     if(found.isEmpty){setState((){phoneModels=[];phoneConfirmed=false;});throw StateError('No local model');}
-    final choice=previous==null?found.first:found.firstWhere((m)=>m.key==previous,orElse:()=>throw StateError('Selected model no longer available'));
+    final index=LocalModelIndex(found);
+    final choice=previous==null?index.models.first:index.require(previous);
     setState((){phoneModels=found;phoneChoice=choice;});
     final buffer=StringBuffer();
-    final answer=await engine.answer(q,history,selected:choice,catalog:found,memory:memory,short:q.length<50,onContext:noteContext,recall:recallFor(q,history),onDelta:(delta){
+    final answer=await engine.answer(q,history,selected:choice,catalogIndex:index,memory:memory,short:q.length<50,onContext:noteContext,recall:recallFor(q,history),onDelta:(delta){
       buffer.write(delta);
       final now=DateTime.now().millisecondsSinceEpoch;
       if(ticket==generation&&mounted&&now-lastPaint>85){lastPaint=now;setState((){partial=buffer.toString();streamReceived=true;});bottom();}

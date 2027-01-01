@@ -1815,12 +1815,14 @@ function isQwen35(name,details){
         (!arch&&namedModel.test(name)&&String(details.template||'').includes('<|im_start|>')&&orderError(details.template))
 }
 let preferredModel='',knownModels=[];
-function listModels(candidates){
+// Per-discovery index, never reuse stale remote capability metadata.
+function modelIndex(candidates){const byName=new Map();for(const m of candidates)if(!byName.has(m.name))byName.set(m.name,m);return byName}
+function listModels(candidates,byName=modelIndex(candidates)){
  knownModels=candidates.map(x=>x.name);
  const picker=$('pickModel');
  picker.replaceChildren(new Option('Automatic',''));
  for(const name of knownModels)picker.append(new Option(name,name));
- if(preferredModel&&!knownModels.includes(preferredModel))picker.append(new Option('Missing · '+preferredModel,preferredModel));
+ if(preferredModel&&!byName.has(preferredModel))picker.append(new Option('Missing · '+preferredModel,preferredModel));
  picker.value=preferredModel;picker.title=preferredModel||'Prefer a clean local Qwen model';
  const quick=$('quickModel');quick.replaceChildren(...[...picker.options].map(o=>new Option(o.text,o.value)));quick.value=preferredModel
 }
@@ -1828,9 +1830,10 @@ async function findModel(signal,needsVision=false,quick=false){
  const provider=providers[activeProvider],all=await provider.list(signal);
  const encoder=embeddingName(all),candidates=all.filter(m=>!isEncoder(m.name));
  if(!signal.aborted)$('encoderHint').textContent=encoder?'Local semantic search · '+encoder+' · keyword fallback available':$('semantic').value==='off'?'Keyword matching with related terms. No embeddings requested.':'Using keywords and related terms. Optional local upgrade in Terminal · ollama pull all-minilm';
- if(!signal.aborted)listModels(candidates);
+ const byName=modelIndex(candidates);
+ if(!signal.aborted)listModels(candidates,byName);
  const fast=quick&&!needsVision?candidates.find(m=>/^(?:gemma4:e2b|gemma3:4b|qwen3:4b|qwen2.5:3b)$/i.test(m.name)):null;
- const order=preferredModel?[candidates.find(m=>m.name===preferredModel)]:
+ const order=preferredModel?[byName.get(preferredModel)]:
    [...new Set([...(fast?[fast]:[]),...([originalQwen,defaultQwen,namedModel].map(re=>candidates.find(x=>re.test(x.name))).filter(Boolean)),...candidates])];
  if(preferredModel&&!order[0])throw Error('The selected model is no longer installed. Choose another in Settings.');
  let backup=null,old=false;
@@ -2633,16 +2636,17 @@ function draw(){
     if(c.web||c.review||c.direct){
      if(c.review&&/failed validation|could not|insufficient|unavailable/i.test(c.review))turn.append(make('span','trace warn',c.review));
      if(c.review)d.append(make('span','trace',c.review));
-     if(c.web||c.direct)d.append(make('span','trace',c.direct?'Job page checks · '+(c.checked||0)+' pages read':c.web==='attached'?'Attached web evidence':'Earlier web evidence'))
+     if(c.web||c.direct)d.append(make('span','trace',c.direct?(c.model==='Athena · job page checks'?'Job page checks · '+(c.checked||0)+' pages read':'Computed locally · no model inference'):c.web==='attached'?'Attached web evidence':'Earlier web evidence'))
     }
     d.prepend(make('summary','','How Athena answered'+(c.files?' · '+c.files+' sources':'')));
     d.append(
-     make('div','',c.direct?'Job results are assembled from retrieved pages.':c.model+' · '+c.window.toLocaleString('en-GB')+' tokens requested · '+c.turns+' recent pairs · '+c.earlier+' earlier excerpts'+(c.project?' · project brief':'')+(c.profile?' · profile enabled':'')+(c.sharedFile?' · project file context':'')));
+     make('div','',c.direct?(c.model==='Athena · job page checks'?'Job results are assembled from retrieved pages.':c.model+' · zero model calls'):c.model+' · '+c.window.toLocaleString('en-GB')+' tokens requested · '+c.turns+' recent pairs · '+c.earlier+' earlier excerpts'+(c.project?' · project brief':'')+(c.profile?' · profile enabled':'')+(c.sharedFile?' · project file context':'')));
     if(c.omittedRecent)turn.append(make('span','trace warn',c.compressedRecent?'Earlier reply was compressed to excerpts to keep this chat going. Open the original reply for all details.':'Earlier conversation pairs did not fit; selected excerpts may remain.'));
     if(Number.isInteger(c.elapsedMs))d.append(make('span','trace','Response time · '+(c.elapsedMs/1000).toFixed(1)+' s'));
     if(Number.isInteger(c.promptTokens))d.append(make('span','trace','Last request: '+c.promptTokens+' evaluated prompt tokens'+(Number.isInteger(c.promptEstimate)?' · estimated '+c.promptEstimate:'')));
     if(Number.isInteger(c.loadMs))d.append(make('span','trace','Last inference · load '+c.loadMs+' ms · prefill '+(c.prefillMs??'unknown')+' ms · decode '+(c.decodeMs??'unknown')+' ms'));
     if(Number.isInteger(c.generatedTokens)&&c.decodeMs>0)d.append(make('span','trace',(c.generatedTokens*1000/c.decodeMs).toFixed(1)+' tokens/s · '+c.generatedTokens+' generated tokens'));
+    if(Number.isInteger(c.firstResponseTextMs))d.append(make('span','trace','First displayed text from send · '+c.firstResponseTextMs+' ms'));
     if(Number.isInteger(c.firstStreamTextMs))d.append(make('span','trace','First text after stream opened · '+c.firstStreamTextMs+' ms'));
     if(c.memorySources)d.append(make('span','trace','Personal memory · '+c.memorySources+' selected passages'));
     if(c.contextManifest){const v=c.contextManifest;d.append(make('span','trace','Context selection · '+v.estimatedInput+' estimated tokens before file evidence · '+v.included.length+' recall records · '+v.excluded.length+' excluded'));for(const entry of v.included){for(const ref of entry.refs||[]){const [id,pos]=ref.split(':');const source=store.find(t=>t.id===id);d.append(make('span','trace','• '+(source?.title||'Earlier conversation')+' · message '+(Number(pos)+1)+' · '+entry.reason.replaceAll('_',' ')))}}for(const entry of v.excluded.filter(x=>x.reason==='superseded_explicit_correction'))d.append(make('span','trace','Older explicit fact superseded by a correction.'))}
@@ -3491,6 +3495,8 @@ function mergeSegment(prefix,text){
 }
 function exactDate(input,now=new Date()){
  const q=input.trim().toLowerCase().replace(/[?.!]$/,'');
+ const clock=new Set(['what time is it','what is the current time','what is the local time']);
+ if(clock.has(q))return String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
  const days={'what is today’s date':0,"what is today's date":0,'what is the date today':0,"what is today's date in iso format":0,"what is tomorrow's date":1,"what was yesterday's date":-1,"today's date":0,'what date is it':0,'what is the current date':0};
  if(!Object.prototype.hasOwnProperty.call(days,q))return null;
  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+days[q],12);
@@ -3499,7 +3505,7 @@ function exactDate(input,now=new Date()){
 function exactTask(input,now=new Date()){return exactMath(input)??exactDate(input,now)}
 function directEligible(input){return !knowledgeEnabled()&&!chat?.uploads?.length&&$('researchMode').value==='off'&&exactTask(input)!==null}
 function exactMath(input){
- const q=input.trim().toLowerCase().replace(/\b(?:times|multiplied by)\b/g,'*').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-');
+ const q=input.trim().toLowerCase().replace(/[?.!]\s*(?:reply with|output|reply) (?:only the number|the number only)[.!?]?$/,'').replace(/\b(?:times|multiplied by)\b/g,'*').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-');
  const math=q.match(/^(?:what is\s+|calculate\s+)?(-?\d{1,7})\s*([+*×-])\s*(-?\d{1,7})\s*[?=.]?$/);
  if(math){const a=Number(math[1]),b=Number(math[3]);return String(math[2]==='+'?a+b:math[2]==='-'?a-b:a*b)}
  const cmp=q.match(/^(?:which is (?:larger|bigger|greater),?\s+)(-?\d{1,7})\s+(?:or|and)\s+(-?\d{1,7})\s*\?$/)||q.match(/^(-?\d{1,7})\s+(-?\d{1,7})\s+who is bigger\s*\??$/);
@@ -3654,6 +3660,7 @@ async function readReply(response,job,prefix=''){
    const visible=mergeSegment(prefix,answerOnly(raw,!!prefix));
    if((!job.review||finished)&&(visible!==job.message.content||(finished&&job.knowledge))&&(finished||performance.now()-lastPaint>=75)){
     lastPaint=performance.now();
+    if(job.message.info&&job.message.info.firstResponseTextMs===undefined&&Number.isFinite(job.started)&&visible.trim())job.message.info.firstResponseTextMs=Math.round(lastPaint-job.started);
     job.message.content=finished?(job.knowledge?checkKnowledgeAnswer(visible,job):checkAnswer(visible,job)):visible;formatReply(job.box,job.message.content);if(keepBottom)scrollEnd()
    }
    if(part.done&&!finished)throw Error('The reply stream ended early. Try again.')
@@ -5104,7 +5111,7 @@ def history_api(payload, root):
                     clean['used']=[safe_text(s,360) for s in names]
                 for field in ('review','web','provider'):
                     if field in info:clean[field]=safe_text(info[field],400)
-                for field in ('checked','omitted','omittedRecent','promptTokens','promptEstimate','elapsedMs','loadMs','prefillMs','decodeMs','generatedTokens','firstStreamTextMs','recallSelected','recallExcluded','recallSuperseded','memorySources'):
+                for field in ('checked','omitted','omittedRecent','promptTokens','promptEstimate','elapsedMs','loadMs','prefillMs','decodeMs','generatedTokens','firstStreamTextMs','firstResponseTextMs','recallSelected','recallExcluded','recallSuperseded','memorySources'):
                     if field in info:
                         n=info[field]
                         if type(n) is not int or not 0<=n<=1000000:raise ValueError()

@@ -13,7 +13,7 @@ void main(){
       expect(call.method,'catalog');
       return [{'id':'fixture.gguf','size':1024}];
     });
-    final models=await PhoneModel().discover(preferNative:true);
+    final models=await PhoneModel().discover(only:{PhoneProvider.native});
     expect(models.single.provider,PhoneProvider.native);
   });
   test('native stream preserves UTF-8, context, metrics and no HTTP transport',()async{

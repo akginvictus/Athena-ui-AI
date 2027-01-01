@@ -5,6 +5,22 @@ import 'package:athena_mobile/phone_model.dart';
 import 'package:athena_mobile/council_context.dart';
 
 void main(){
+  test('model index preserves identity, ordering and snapshot isolation',(){
+    const a=LocalModel(PhoneProvider.native,'same',1);
+    const b=LocalModel(PhoneProvider.ollama,'same',2);
+    final rows=[a,b,const LocalModel(PhoneProvider.native,'same',3)];
+    final index=LocalModelIndex(rows);rows.clear();
+    expect(index.require(a.key),same(a));expect(index.require(b.key),same(b));
+    expect(()=>index.require('missing'),throwsStateError);
+    expect(()=>index.byKey.clear(),throwsUnsupportedError);
+  });
+  test('explicit Council probes only selected provider families',()async{
+    expect(councilProviders([]),isNull);
+    expect(councilProviders(['nano']),isEmpty);
+    expect(councilProviders(['nano','native:qwen.gguf']),{PhoneProvider.native});
+    expect(councilProviders(['ollama:qwen','llama:local']),{PhoneProvider.ollama,PhoneProvider.llama});
+    expect(await PhoneModel().discover(only:{}),isEmpty);
+  });
   test('only installed chat-capable Ollama candidates are listed',(){
     final rows=PhoneModel.parseModels(PhoneProvider.ollama,{'models':[
       {'name':'qwen2.5:3b','size':1900000000},

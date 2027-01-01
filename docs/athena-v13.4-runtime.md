@@ -33,3 +33,10 @@ See root AGENTS.md. No production claim until all gates pass.
 | GATE-device | BLOCKED | Physical M5/Fold7 and owner Golden Dataset not available here |
 
 Direct date uses the device's local civil clock, not a model or network. Unsupported/ambiguous arithmetic, timezone requests, attachment-dependent questions and explicit web requests are not intercepted. A read-back is verification of the stored reminder, not proof it will fire. Native PSS samples describe this application process, not peak memory or GPU/NPU utilisation.
+
+## Indexed dispatch slice
+- P0/P1 routing: fresh per-discovery model index on Mac and Android; one pass to build, average constant-time exact selection, no stale capability trust. Android Council probes only explicit member provider families (Nano-only skips both loopback servers; native preference for automatic Nano+native). Still verify installed Ollama metadata before sending prompts. No silent model swap.
+- P0 deterministic: shared utility cases extended to local time and strict numeric output requests; unknown time zones and complex instructions remain model/clarification tasks. No caching of time, private model answers, evidence or authority decisions; a cached answer can otherwise be stale or escape scope. Arithmetic is cheap enough not to warrant a response cache.
+- P0 measurements: Mac reports time from send to first displayed text separately from first raw stream piece; review-gated outputs can intentionally delay display. Native CPU app PSS and thermal samples remain separate from peak device RSS/battery/hardware counters.
+- Tests: extracted browser model-index and time/utility fixtures, Android immutable catalog/index and explicit provider selection fixtures. Previous regressions unchanged.
+- UNVERIFIED: actual device inference, sustained thermal/power/latency, Golden Dataset and semantic correction accuracy; native GPU/NPU and TinyASR integration require verified upstream interfaces and physical acceptance. KV/prompt caching requires an isolated session-aware cache design and hardware measurements, not cached private answer reuse. No production sign-off.
