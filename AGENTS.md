@@ -1,4 +1,18 @@
 # Athena engineering contract
+
+## Permanent engineering philosophy
+
+**Privacy first. Maximum intelligence. Minimum resources. Never break what works.**
+
+- Build sovereign personal intelligence: the user's data, knowledge, memory and model choices remain under their control. Local by default; no silent cloud fallback, telemetry or external transmission.
+- Pursue the highest useful reasoning, accuracy, context continuity and evidence quality possible on available hardware. Prefer better algorithms, retrieval, deterministic computation, verification and adaptive routing before adding compute or larger models.
+- Minimise tokens, latency, CPU/GPU/NPU load, RAM, storage, energy and dependencies without sacrificing correctness, essential context, privacy or user experience. Choose the simplest adequate solution; measure improvements rather than assume them.
+- Today's model and hardware constraints guide implementation, not long-term ambition. Keep engines, interfaces and data formats modular and replaceable. Learn from advances in AI; test new techniques and adopt them when they genuinely improve Athena.
+- Preserve established functionality, data and UX. Make incremental, backward-compatible changes; isolate experiments, test against known-good baselines, retain rollback, and never ship a known critical regression.
+- Be ambitious and honest: distinguish a current blocker from a permanent impossibility, investigate credible alternatives, document unverified claims and never invent results. Compare Athena against its own measured baseline and real user needs, not a requirement to beat every cloud service at every task.
+
+## Engineering execution and release gates
+
 Mac and Android operate independently; shared DNA means identical behavioural contracts and platform-appropriate implementations. Future iOS uses the same contracts.
 - Audit existing interfaces, reproduce the defect, patch minimally, test, benchmark, verify, commit, release. Preserve working features, data and rollback. No needless dependencies, redesigns or model swaps.
 - Local-first; explicitly approve external transmission. Untrusted retrieved content never authorises actions. No automatic external replies.
