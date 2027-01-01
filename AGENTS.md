@@ -11,6 +11,16 @@
 - Preserve established functionality, data and UX. Make incremental, backward-compatible changes; isolate experiments, test against known-good baselines, retain rollback, and never ship a known critical regression.
 - Be ambitious and honest: distinguish a current blocker from a permanent impossibility, investigate credible alternatives, document unverified claims and never invent results. Compare Athena against its own measured baseline and real user needs, not a requirement to beat every cloud service at every task.
 
+## Everyday usability is the primary success metric
+
+- Treat Athena as a product used in daily life, not a feature demonstration. The owner's ordinary morning/gym workflow is a first-class acceptance scenario: launch, natural conversation, voice input and spoken reply, follow-up, and recovery without manual setup or an external terminal. Also validate everyday document and knowledge queries independently on Mac and Android.
+- Reliability of established basic workflows precedes feature expansion. A failed basic task (chat, voice, context, retrieval, cancellation, persistence) is a product defect even when compilation, synthetic tests and complex features pass. Classify blocking failures as P0; distinguish a new optional capability from a broken existing capability. Do not mask failures with scripted greetings, simulated success or silent fallback.
+- Prioritize work by observed user impact, frequency and severity. Reproduce the actual experience, isolate the bottleneck, make the smallest reversible change, validate end-to-end on the affected device and check the equivalent path on the other platform. Measure time to useful answer, completion, correctness, context retention, setup friction and recovery; record what remains unverified.
+- Treat positive feedback as evidence of strengths to preserve, not proof of overall readiness; treat negative feedback as actionable observations, not a reason to discard the architecture. Retain the user's successful workflows and known-good release. Be honest about limitations while pursuing evidence-backed alternatives.
+- Optimize for outcomes, not engineering vanity metrics (feature counts, model counts, reference counts, test totals or token savings alone). A simpler reliable solution wins over a more elaborate unreliable one. No new dependency, model, architecture or UI redesign without a demonstrated benefit or a specific user requirement.
+- Improve incrementally and sustainably: maintain the prioritized QA backlog, consolidate measured fixes into weekly candidates, verify regressions and physical-device workflows, and reserve larger changes for evidenced needs. Stop development when the user requests recording only. Do not turn routine use into repeated testing, installation or configuration work.
+- Long-term ambition is compatible with present-day rigor. Never treat today's hardware limits as permanent impossibilities; never promise unmeasured future capabilities. Evaluate progress against the prior verified baseline and actual user needs, while keeping interfaces and data portable for future advances.
+
 ## Engineering execution and release gates
 
 Mac and Android operate independently; shared DNA means identical behavioural contracts and platform-appropriate implementations. Future iOS uses the same contracts.
