@@ -32,8 +32,11 @@ jobs:
         with:
           flutter-version: '3.32.8'
           channel: stable
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "cmake;3.22.1"
+      - run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ ! -x "$SDK/cmake/3.22.1/bin/cmake" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"
+          fi
       - run: bash athena-mobile/build-android.sh "$RUNNER_TEMP/athena_mobile"
       - run: |
           mkdir -p dist
