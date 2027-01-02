@@ -9,7 +9,7 @@
 - [Context regression workflow](https://github.com/akginvictus/Athena-ui-AI/actions/runs/53277123308) — success.
 - Android artifact ZIP SHA-256: `c4d1ead57b7d4c26ba510be951e4ccce8cf0da294351323fde993f2e8e069a4e`.
 
-No production release or independent security certification. A signed stable APK distribution, permanent assets and license decision remain release tasks. The default branch's legacy application is not replaced by this documentation update.
+No production release or independent security certification. A signed stable APK distribution, permanent assets and release-specific third-party binary/SBOM verification remain release tasks. The source is [Apache-2.0](../LICENSE); see [third-party notices](../THIRD_PARTY_NOTICES.md). The default branch's legacy application is not replaced by this documentation update.
 
 ## Mac upgrade (existing native installation)
 

@@ -59,6 +59,6 @@ The v13.4 candidate passed the desktop and Flutter regression workflows and Andr
 - [Engineering principles](https://github.com/akginvictus/Athena-ui-AI/blob/b911b6a21997058c2dd1885c8ea98159a6dbe826/AGENTS.md)
 - [Issues](https://github.com/akginvictus/Athena-ui-AI/issues)
 
-**License status:** the source repository is publicly viewable, but no repository-wide license has been selected. Do not assume open-source reuse or redistribution permission. The maintainer will clarify the licensing terms before accepting code contributions. Third-party components and model weights have separate terms.
+**License:** Athena's original source code is [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party licensing](THIRD_PARTY_NOTICES.md) for separate SDK, model and dependency terms. The license does not imply that every distributed binary is fully open source or that release acceptance gates have passed.
 
 Athena remains an independent personal project, and ongoing development prioritises reliability, owner sovereignty and measurable progress.

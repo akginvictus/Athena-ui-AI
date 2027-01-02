@@ -12,4 +12,4 @@
 
 ## Remaining risks and release gates
 
-Do not request merge of a production candidate with unverified required P0 gates. Discuss project's contribution and licensing status with the maintainer before submitting code.
+Do not request merge of a production candidate with unverified required P0 gates. Confirm authority to contribute under Apache-2.0 and document any third-party license or asset changes.

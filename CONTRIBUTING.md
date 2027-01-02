@@ -1,6 +1,6 @@
 # Contributing to Athena
 
-Athena is a personal, noncommercial, local-first intelligence project. Feedback, reproducible bug reports, documentation suggestions and architecture discussion are welcome. A repository-wide license has not yet been selected; please discuss code contributions with the maintainer before submitting patches.
+Athena is a personal, noncommercial, local-first intelligence project. Feedback, reproducible bug reports, documentation suggestions and architecture discussion are welcome. Contributions to Athena's original code are licensed under [Apache-2.0](LICENSE). Submit only material you are authorised to contribute under those terms; preserve third-party notices and disclose new dependencies or assets.
 
 ## Reporting issues
 
