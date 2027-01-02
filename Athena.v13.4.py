@@ -3604,7 +3604,8 @@ async function requestReply(chosen,history,limit,job){
    if(reason==='length'&&!job.message.info.review)job.message.note='The summary was cut short. Ask a narrower follow-up to expand a point.';
    return
   }
-  if(reason!=='length'||job.message.info.review)return;
+  if(reason!=='length')return;
+  if(job.message.info.review){job.message.note='Reply limit reached. The reviewed answer may be incomplete; ask a narrower follow-up.';return}
   if(count+1===maxCalls){
    job.message.note='Reply limit reached. Choose Continue for the next part.';return
   }
@@ -3974,7 +3975,7 @@ async function knowledgeReply(chosen,history,limit,context,job){
  const common={model:chosen.name,stream:true,options:{num_ctx:context,num_predict:limit,temperature:0.15,repeat_penalty:1.04}};
  if(chosen.thinking&&!/gpt-oss/i.test(chosen.name))common.think=false;
  job.message.content='';job.receivedText=false;
- await providers[chosen.provider||activeProvider].stream(chosen,messages,common,job,'');
+ let reason=await providers[chosen.provider||activeProvider].stream(chosen,messages,common,job,'');
  if(job!==active)return;
  if(job.knowledgeInvalid){
   const first={content:job.message.content,review:job.message.info.review,parsed:job.knowledgeParsed,invalid:job.knowledgeInvalid};
@@ -3982,17 +3983,18 @@ async function knowledgeReply(chosen,history,limit,context,job){
   const repair=[...messages,{role:'user',content:'Answer using 3–8 short standalone bullets, each ending with exact source IDs such as [K1]. Use wording close to the evidence, copy numbers and units exactly, and omit unsupported claims. Do not add a bibliography or a conclusion.'}];
   if(messageCost(repair)+limit<=context){
    job.message.content='';job.receivedText=false;
-   try{await providers[chosen.provider||activeProvider].stream(chosen,repair,{...common,options:{...common.options,temperature:0}},job,'')}
+   const firstReason=reason;
+   try{reason=await providers[chosen.provider||activeProvider].stream(chosen,repair,{...common,options:{...common.options,temperature:0}},job,'')}
    catch(e){if(job!==active||job.controller.signal.aborted)throw e;job.knowledgeParsed=null}
    if(job!==active)return;
    const second=job.knowledgeParsed;
    if(!second||second.count<first.parsed.count||(second.count===first.parsed.count&&second.dropped.length>=first.parsed.dropped.length)){
-    job.message.content=first.content;job.message.info.review=first.review;job.knowledgeParsed=first.parsed;job.knowledgeInvalid=first.invalid;
+    reason=firstReason;job.message.content=first.content;job.message.info.review=first.review;job.knowledgeParsed=first.parsed;job.knowledgeInvalid=first.invalid;
    }
    formatReply(job.box,job.message.content)
   }
  }
- if(result.warning)job.message.note=result.warning.slice(0,1100)
+ job.message.note=[evidence.length<result.sources.length?'Some retrieved passages did not fit the context window.':'',reason==='length'?'Reply limit reached; some evidence may not be covered. Ask a narrower follow-up.':'',result.warning||''].filter(Boolean).join(' ').slice(0,1100)
 }
 function knowledgeClean(text){
  // Keep the model's answer, not its self-generated bibliography or source dump.
@@ -6502,7 +6504,7 @@ class ModelGateway:
             if res.status!=200 or len(data)>16*MIB:raise UserIssue('Local model server returned an error.')
             return json.loads(data)
         finally:c.close()
-    def complete(self,provider,model,messages,port=None,max_tokens=350,council=False):
+    def complete(self,provider,model,messages,port=None,max_tokens=350,council=False,completion_info=None):
         if not isinstance(model,str) or not model or len(model)>240 or 'cloud' in model.lower():raise UserIssue('Select a local model.')
         if provider=='ollama':
             # Verify currently installed model and reject remote metadata.
@@ -6517,6 +6519,7 @@ class ModelGateway:
                 request['keep_alive']=0;request['options']['num_ctx']=4096
                 if 'thinking' in meta.get('capabilities',[]):request['think']='low' if 'gpt-oss' in model.lower() else False
             reply=self.transport(11434,'/api/chat',request)
+            if completion_info is not None:completion_info['limited']=reply.get('done_reason')=='length'
             return str(reply.get('message',{}).get('content',''))
         if provider not in ('llamacpp','vllm'):raise UserIssue('Unsupported model provider.')
         port=port or (8080 if provider=='llamacpp' else 8000)
@@ -6524,6 +6527,7 @@ class ModelGateway:
         rows=self.transport(port,'/v1/models',None).get('data',[])
         if not any(r.get('id')==model for r in rows):raise UserIssue('Model not found on the configured loopback server.')
         reply=self.transport(port,'/v1/chat/completions',{'model':model,'messages':messages,'max_tokens':max_tokens,'temperature':.1,'stream':False})
+        if completion_info is not None:completion_info['limited']=reply['choices'][0].get('finish_reason')=='length'
         return str(reply['choices'][0]['message']['content'])
 
 def next_scope_contains(rel,scope,kind):
@@ -8561,6 +8565,14 @@ class NextTests(unittest.TestCase):
     def test_audit_no_content(self):
         t=self.k.policy.create('employee');self.k.team_search(t,{'query':'secret executive salary'})
         with self.k.policy.db() as db:self.assertNotIn('salary',str([tuple(x) for x in db.execute('SELECT * FROM audit')]))
+    def test_model_gateway_reports_length_stop(self):
+        def fake(port,path,payload):
+            if path=='/api/tags':return {'models':[{'name':'one','size':1}]}
+            if path=='/api/show':return {'capabilities':['completion']}
+            return {'message':{'content':'Partial'},'done_reason':'length'}
+        info={}
+        self.assertEqual(ModelGateway(fake).complete('ollama','one',[],completion_info=info),'Partial')
+        self.assertEqual(info,{'limited':True})
     def test_model_gateway_local_compatible(self):
         def fake(port,route,payload):
             self.assertEqual(port,8080)

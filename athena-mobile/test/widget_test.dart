@@ -46,6 +46,8 @@ void main(){
     await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
     await tester.tap(find.text('Talk'));await tester.pumpAndSettle();
     expect(find.text('Ready to talk'),findsOneWidget);
+    expect(find.byTooltip('Stop voice turn'),findsOneWidget);
+    expect(find.byType(AthenaActivity),findsNothing);
     await tester.tap(find.byTooltip('Start voice turn'));await tester.pump();
     await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
     expect(speaks,1);expect(saved,contains('Hello! How can I help?'));

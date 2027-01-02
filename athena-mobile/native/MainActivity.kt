@@ -253,7 +253,7 @@ class MainActivity: FlutterActivity() {
             val engine=tts
             val voice=engine?.voices?.filter{it.locale.language=="en"&&it.locale.country=="GB"&&!it.isNetworkConnectionRequired}?.sortedByDescending{if(it.name.contains("female",true))1 else 0}?.firstOrNull()
             if(!ttsReady||engine==null||voice==null){result.error("VOICE","Install an offline English (United Kingdom) voice in Android text-to-speech settings.",null);return}
-            engine.voice=voice;engine.setSpeechRate(.92f)
+            if(engine.setVoice(voice)!=TextToSpeech.SUCCESS){result.error("VOICE","Offline British English voice could not be selected.",null);return};engine.setSpeechRate(.92f)
             if(engine.speak(text.take(3800),TextToSpeech.QUEUE_FLUSH,null,"athena")!=TextToSpeech.SUCCESS)result.error("VOICE","Speech playback failed.",null) else result.success(voice.name)
         }
         if(tts==null){tts=TextToSpeech(this){status->ttsReady=status==TextToSpeech.SUCCESS;runOnUiThread{ speak() }}}else speak()

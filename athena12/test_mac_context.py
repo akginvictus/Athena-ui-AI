@@ -28,6 +28,24 @@ const mergeSegment=(p,x)=>p+x,answerOnly=x=>x;
  await readReply(response,active);assert.equal(active.message.info.loadMs,1000);assert.equal(active.message.info.prefillMs,500);assert.equal(active.message.info.decodeMs,2000);assert.equal(active.message.info.generatedTokens,24);assert(active.message.info.firstResponseTextMs>=100);assert.equal(active.message.content,'Verified response');
 })().catch(e=>{console.error(e);process.exit(1)});
 """)
+    def test_knowledge_marks_limit_and_omissions(self):
+        self.run_js("""
+const assert=require('node:assert/strict');
+const active={message:{content:'',info:{}},controller:{},box:null};
+const workStatus=()=>{},knowledgeSelection=()=>[],cost=x=>x.length,messageCost=()=>1;
+const referenceQuestion=()=> 'Tell me the budget';
+const activeProvider='ollama';
+const providers={ollama:{stream:async(_chosen,_msgs,_options,job)=>{job.message.content='Sourced paragraph [K1]';return 'length'}}};
+const localData=async()=>({sources:[{id:'K1',file:'one',location:'page 1',text:'Budget is 10.'},{id:'K2',file:'two',location:'page 2',text:'x'.repeat(8000)}],warning:'Selected passages.'});
+"""+source[source.index('async function knowledgeReply('):source.index('function knowledgeClean(')]+"""
+(async()=>{
+ await knowledgeReply({name:'local',persona:'Athena'},[{content:'Tell me the budget'},{}],128,4096,active);
+ assert.match(active.message.note,/Some retrieved passages did not fit/);
+ assert.match(active.message.note,/Reply limit reached/);
+ assert.match(active.message.note,/Selected passages/);
+ assert.equal(active.message.content,'Sourced paragraph [K1]');
+})().catch(e=>{console.error(e);process.exit(1)});
+""")
     def test_shared_utility_contract(self):
         if 'v13.4' not in file.name:
             self.skipTest("Introduced in v13.4")

@@ -100,6 +100,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   int voiceTicket=0, listenTicket=0;
   bool talkMuted=false;
   String talkCaption='';
+  String talkError='';
   Timer? speechPoll;
   final responseClock=Stopwatch();
   bool workspaceReady=false, speakReplies=false, listening=false, sidebar=false;
@@ -233,7 +234,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     await stopVoice();if(!mounted||!foreground)return;
     final id=++voiceTicket;setState(()=>voiceActive=true);
     try{await native.invokeMethod<String>('speak',text);if(id!=voiceTicket||!mounted)return;speechPoll=Timer.periodic(const Duration(milliseconds:500),(timer)async{try{final playing=await native.invokeMethod<bool>('voicePlaying');if(playing==false&&mounted&&id==voiceTicket){timer.cancel();setState(()=>voiceActive=false);}}catch(_){timer.cancel();}});}
-    catch(_){if(mounted&&id==voiceTicket){setState(()=>voiceActive=false);toast('Offline British English voice unavailable. Install an English (UK) voice in Android text-to-speech settings.');}}
+    catch(_){if(mounted&&id==voiceTicket){const message='Offline British English voice unavailable. Install an English (UK) voice in Android text-to-speech settings.';setState((){voiceActive=false;if(page==1)talkError=message;});if(page!=1)toast(message);}}
   }
   Future<void> configureTinyVoice()async{
     try{
@@ -265,7 +266,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(talk&&(input.text.trim().isNotEmpty||attachment!=null)){toast('Send or clear your draft in Ask first.');return;}
     await stopVoice();if(!mounted||!foreground||(talk&&page!=1))return;
     final id=++listenTicket;
-    setState(()=>listening=true);
+    setState((){listening=true;talkError='';});
     try{
       final result=await native.invokeMethod<String>('listen');
       if(!mounted||id!=listenTicket)return;
@@ -274,31 +275,33 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         input.text=result;
         if(talk)setState(()=>talkCaption=result);
         if(talk||speakReplies)await send();
-      }
-    }catch(e){if(mounted&&id==listenTicket)toast(e is PlatformException?e.message??'Offline recognition unavailable.':'Offline recognition unavailable or microphone permission required.');}
+      }else if(talk){setState(()=>talkError='No speech detected. Tap the microphone to try again.');}
+    }catch(e){if(mounted&&id==listenTicket){final message=e is PlatformException?e.message??'Offline recognition unavailable.':'Offline recognition unavailable or microphone permission required.';if(talk)setState(()=>talkError=message);else toast(message);}}
     finally{if(mounted&&id==listenTicket)setState(()=>listening=false);}
   }
   bool get shouldSpeak=>foreground&&(!talkMuted&&page==1||speakReplies&&page!=1);
   void navigate(int next){
     if(page==next)return;
     if(page==1){if(busy)stopWaiting();else unawaited(stopVoice());}
+    if(next==1){talkCaption='';talkError='';}
     setState(()=>page=next);
   }
   Widget talkView(){
     final state=listening?'Listening…':busy?'Thinking…':voiceActive?'Speaking…':'Ready to talk';
     final active=listening||busy||voiceActive;
-    final answer=messages.isNotEmpty&&messages.last['role']=='assistant'?messages.last['content'].toString():talkCaption;
+    final answer=busy?partial:talkCaption.isNotEmpty&&messages.isNotEmpty&&messages.last['role']=='assistant'?messages.last['content'].toString():talkCaption;
     return Container(color:const Color(0xff11131c),child:SafeArea(child:LayoutBuilder(builder:(ctx,c)=>Center(child:SingleChildScrollView(padding:const EdgeInsets.all(20),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(mainAxisSize:MainAxisSize.min,children:[
       TextButton(onPressed:active?null:modeSheet,child:Text('Talk · $modeLabel',textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70))),
       const SizedBox(height:24),
-      Container(width:180,height:180,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const RadialGradient(colors:[Color(0xff333957),Color(0xff11131c)]),boxShadow:const [BoxShadow(color:Color(0x665c82fa),blurRadius:35,spreadRadius:2)]),child:Stack(alignment:Alignment.center,children:[if(active)const AthenaActivity(size:156)else logo(156),const Icon(Icons.graphic_eq,color:Color(0xffa4defd),size:58)])),
+      Container(width:180,height:180,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const RadialGradient(colors:[Color(0xff333957),Color(0xff11131c)]),boxShadow:const [BoxShadow(color:Color(0x665c82fa),blurRadius:35,spreadRadius:2)]),child:Center(child:AnimatedContainer(duration:const Duration(milliseconds:200),child:Icon(Icons.graphic_eq,color:const Color(0xffa4defd),size:active?100:72)))),
       const SizedBox(height:24),Text(state,style:const TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.w600)),
       const SizedBox(height:8),const Text('Tap the microphone for each turn. Offline recognition only.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white70)),
+      if(talkError.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(talkError,textAlign:TextAlign.center,style:const TextStyle(color:Colors.amberAccent))),
       if(answer.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:16),child:SelectableText(answer,maxLines:8,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white))),
       const SizedBox(height:12),Wrap(alignment:WrapAlignment.center,spacing:12,runSpacing:12,children:[
         IconButton.filled(tooltip:'Start voice turn',onPressed:active||paused?null:()=>listen(talk:true),icon:const Icon(Icons.mic)),
         IconButton.filledTonal(tooltip:talkMuted?'Unmute replies':'Mute replies',onPressed:(){setState(()=>talkMuted=!talkMuted);if(talkMuted&&voiceActive)unawaited(stopVoice());},icon:Icon(talkMuted?Icons.volume_off:Icons.volume_up)),
-        IconButton.filledTonal(tooltip:'Pause voice turn',onPressed:active?(){if(busy)stopWaiting();else unawaited(stopVoice());}:null,icon:const Icon(Icons.pause)),
+        IconButton.filledTonal(tooltip:'Stop voice turn',style:IconButton.styleFrom(disabledForegroundColor:Colors.white38,disabledBackgroundColor:Colors.white10),onPressed:active?(){if(busy)stopWaiting();else unawaited(stopVoice());}:null,icon:const Icon(Icons.stop)),
         IconButton.filled(style:IconButton.styleFrom(backgroundColor:const Color(0xffdb424d)),tooltip:'End voice',onPressed:()=>navigate(0),icon:const Icon(Icons.call_end))
       ])
     ])))))));
@@ -491,7 +494,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final result=<Map<String,String>>[];
     for(var i=1;i<messages.length;i++){
       final a=messages[i],q=messages[i-1];
-      if(a['role']=='assistant'&&q['role']=='user'&&a['local']==local&&q['local']==local){
+      if(a['role']=='assistant'&&q['role']=='user'&&a['incomplete']!=true&&a['local']==local&&q['local']==local){
         result.add({'role':'user','content':q['content'] as String});
         result.add({'role':'assistant','content':a['content'] as String});
       }
@@ -639,7 +642,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       if(!mounted||ticket!=generation)return;
       responseClock.stop();
       if(data['answer'] is! String || (data['answer'] as String).trim().isEmpty)throw StateError('Model returned no answer.');
-      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,if(onPhone&&!phoneCouncil&&phoneRequest?.metrics!=null)'performance':phoneRequest!.metrics,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
+      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote,if(phoneRequest?.replyLimited==true)'Reply limit reached; answer may be incomplete'].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(data['incomplete']==true||phoneRequest?.replyLimited==true)'replyLimited':true,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,if(onPhone&&!phoneCouncil&&phoneRequest?.metrics!=null)'performance':phoneRequest!.metrics,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
       await persist();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak&&ticket==generation)await speak(data['answer'].toString());
     }catch(e){if(mounted&&ticket==generation)setState((){messages.remove(turn);input.text=q;if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
     finally {if(mounted&&ticket==generation){responseClock.stop();setState((){busy=false;partial='';});phoneRequest=null;bottom();}}
@@ -851,7 +854,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         if(!user)IconButton(tooltip:'Copy answer',icon:const Icon(Icons.copy_outlined,size:18),onPressed:()async{await Clipboard.setData(ClipboardData(text:m['content'] as String));toast('Copied');})
       ]))));
     })),
-    Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(children:[Row(children:[Flexible(child:TextButton.icon(onPressed:busy?null:modeSheet,icon:const Icon(Icons.expand_more,size:17),label:Text(modeLabel,overflow:TextOverflow.ellipsis))),const Spacer(),Flexible(child:Text(paused?'Paused':mode=='web'?'Public search':phoneCouncil?'On this phone':mode=='nano'?'On device':mode=='phone'?(phoneConfirmed?'Phone · ready':phoneChoice!=null&&phoneModels.isNotEmpty?'Model detected':'Setup required'):online?'Private · Mac':'Not connected',overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall))]),if(attachment==null&&(mode=='nano'||mode=='phone'||phoneCouncil)&&(activeDocument!=null||(localImage!=null&&imageSession==session)))Align(alignment:Alignment.centerLeft,child:InputChip(label:const Text('Attachment context active'),onDeleted:busy?null:clearAttachmentContext)),if(attachment!=null)Align(alignment:Alignment.centerLeft,child:InputChip(label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:220),child:Text(attachment!.name,overflow:TextOverflow.ellipsis)),onDeleted:busy?null:()=>setState(()=>attachment=null))),
+    Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(children:[Row(children:[Flexible(child:TextButton.icon(onPressed:busy?null:modeSheet,icon:const Icon(Icons.expand_more,size:17),label:Text(modeLabel,overflow:TextOverflow.ellipsis))),const Spacer(),Flexible(child:Text(paused?'Paused':mode=='web'?'Public search':phoneCouncil?'On this phone':mode=='nano'?'On device':mode=='phone'?(phoneChoice!=null?'Phone · ${phoneChoice!.provider.name}':'Setup required'):online?'Private · Mac':'Not connected',overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall))]),if(attachment==null&&(mode=='nano'||mode=='phone'||phoneCouncil)&&(activeDocument!=null||(localImage!=null&&imageSession==session)))Align(alignment:Alignment.centerLeft,child:InputChip(label:const Text('Attachment context active'),onDeleted:busy?null:clearAttachmentContext)),if(attachment!=null)Align(alignment:Alignment.centerLeft,child:InputChip(label:ConstrainedBox(constraints:const BoxConstraints(maxWidth:220),child:Text(attachment!.name,overflow:TextOverflow.ellipsis)),onDeleted:busy?null:()=>setState(()=>attachment=null))),
     const SizedBox(height:8),Row(crossAxisAlignment:CrossAxisAlignment.end,children:[if(voiceActive)IconButton(tooltip:'Stop voice',onPressed:stopVoice,icon:const Icon(Icons.stop_circle_outlined)),IconButton(tooltip:'Attach document or photo',onPressed:busy?null:addAttachment,icon:const Icon(Icons.add_circle_outline)),Expanded(child:TextField(controller:input,enabled:!busy,maxLines:5,minLines:1,textInputAction:TextInputAction.newline,decoration:const InputDecoration(hintText:'Message Athena',contentPadding:EdgeInsets.symmetric(horizontal:17,vertical:13)))),IconButton(tooltip:'Voice input',onPressed:busy||listening?null:()=>listen(),icon:Icon(listening?Icons.hearing:Icons.mic_none)),IconButton.filled(onPressed:busy?stopWaiting:send,tooltip:busy?'Stop generation':'Send',icon:Icon(busy?Icons.stop_rounded:Icons.arrow_upward))])]))
   ]);
   List<Widget> reminderItems()=>[ Padding(padding:const EdgeInsets.symmetric(horizontal:22,vertical:8),child:Text(tasks.isEmpty?'No upcoming reminders.': '${tasks.length} scheduled reminders',style:Theme.of(context).textTheme.titleMedium)),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:FilledButton.icon(onPressed:taskDialog,icon:const Icon(Icons.add),label:const Text('New reminder'))),Padding(padding:const EdgeInsets.symmetric(horizontal:22),child:OutlinedButton(onPressed:dailyReview,child:const Text('Daily review reminder'))),Padding(padding:const EdgeInsets.all(18),child:OutlinedButton(onPressed:()async{await native.invokeMethod('notificationSettings');await loadTasks();},child:const Text('Notification and alarm permissions'))),if(tasks.isEmpty)const Padding(padding:EdgeInsets.all(22),child:Text('No reminders yet.')),for(final t in tasks)ListTile(leading:Icon(t['daily']==true?Icons.repeat:Icons.notifications_none),title:Text(t['title']),subtitle:Text('${DateTime.fromMillisecondsSinceEpoch(t['time']).toLocal()} · ${t['exact']==true?'Exact requested':'Approximate'}'),trailing:IconButton(tooltip:'Delete reminder',icon:const Icon(Icons.delete_outline),onPressed:()async{final ok=await confirmDelete('Delete this reminder?');if(ok){await native.invokeMethod('deleteTask',t['id']);await loadTasks();}}))];
@@ -885,6 +888,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),
     ListTile(title:const Text('Offline speech engine'),subtitle:const Text('TinyASR · English, Hindi or French · optional local model packs'),onTap:busy||listening?null:configureTinyVoice),
+    ListTile(title:const Text('Test British voice'),subtitle:const Text('Play a sample using your installed offline voice'),onTap:busy||listening?null:()=>speak('Hello. Athena is ready to help.')),
     ListTile(title:const Text('Stop voice'),onTap:stopVoice),
     ExpansionTile(title:const Text('Backup & restore'),children:[ListTile(title:const Text('Export encrypted workspace'),subtitle:const Text('Chats, extracted document evidence, memory and Council preferences. No credentials or reminders.'),onTap:busy||backupBusy?null:backupWorkspace),ListTile(title:const Text('Restore encrypted workspace'),onTap:busy||backupBusy?null:()=>backupWorkspace(restore:true))]),
     const Divider(),Text('Privacy',style:Theme.of(context).textTheme.titleMedium),

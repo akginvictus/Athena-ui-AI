@@ -38,7 +38,7 @@ void main(){
   });
   test('Ollama loopback end-to-end wire protocol, streaming and explicit selection',()async{
     final server=await HttpServer.bind(InternetAddress.loopbackIPv4,11434);
-    final paths=<String>[]; Map? posted; var vision=false;
+    final paths=<String>[]; Map? posted; var vision=false; var limited=false;
     final listen=server.listen((req)async{
       paths.add(req.uri.path);
       req.response.headers.contentType=ContentType.json;
@@ -46,12 +46,12 @@ void main(){
         req.response.write(jsonEncode({'models':[{'name':'qwen2.5:3b','size':1900000000},{'name':'cloud','size':10}]}));
       }else if(req.uri.path=='/api/show'){
         await req.cast<List<int>>().transform(utf8.decoder).join();
-        req.response.write(jsonEncode({'capabilities':['completion',if(vision)'vision']}));
+        req.response.write(jsonEncode({'capabilities':['completion',if(vision)'vision',if(limited)'thinking']}));
       }else if(req.uri.path=='/api/chat'){
         posted=jsonDecode(await req.cast<List<int>>().transform(utf8.decoder).join()) as Map;
         req.response.writeln(jsonEncode({'message':{'content':'Hello '},'done':false}));
         req.response.writeln(jsonEncode({'message':{'content':'Zeus!'},'done':false}));
-        req.response.writeln(jsonEncode({'done':true}));
+        req.response.writeln(jsonEncode({'done':true,if(limited)'done_reason':'length'}));
       }else{req.response.statusCode=404;}
       await req.response.close();
     });
@@ -65,9 +65,13 @@ void main(){
       expect(posted!['model'],'qwen2.5:3b');
       expect(posted!['stream'],true);
       expect(paths,containsAllInOrder(['/api/tags','/api/show','/api/chat']));
+      limited=true;
+      await model.answer('Explain TCP.',[],selected:qwen,catalog:found,short:true);
+      expect(model.replyLimited,isTrue);expect(posted!['think'],false);expect(model.metrics!['metadataMs'],isA<int>());
+      limited=false;
       final shared=councilContext('Question with [D1] evidence',[], 'No quota',[],5200);
       await model.answer('Different fallback question',[],selected:qwen,catalog:found,prepared:shared);
-      expect(posted!['messages'],shared.messages);
+      expect(posted!['messages'],shared.messages);expect(model.replyLimited,isFalse);
       // The capability check runs before reading or transmitting an image.
       final before=paths.where((p)=>p=='/api/chat').length;
       await expectLater(model.answer('image',[],selected:qwen,catalog:found,prepared:shared,imagePath:'/nonexistent.png'),throwsUnsupportedError);

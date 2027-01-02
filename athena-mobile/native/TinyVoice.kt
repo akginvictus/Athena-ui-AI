@@ -55,6 +55,7 @@ object TinyVoice {
     @Suppress("MissingPermission")
     fun listen(context:Context,result:MethodChannel.Result){
         if(!enabled(context)||!busy.compareAndSet(false,true)){result.error("TINYASR","TinyASR unavailable or busy.",null);return}
+        if(status(context)["ready"]!=true){busy.set(false);result.error("TINYASR","Offline model pack missing. Open Settings → Offline speech engine and install the language model and VAD, or select built-in offline voice.",null);return}
         val ticket=epoch.incrementAndGet();resetNative()
         worker.execute{
             var mic:AudioRecord?=null
@@ -84,7 +85,7 @@ object TinyVoice {
                     }else null
                 }
                 main.post{result.success(if(ticket==epoch.get())text else null)}
-            }catch(_:Exception){main.post{if(ticket==epoch.get())result.error("TINYASR","Offline transcription failed. Check your local model pack.",null)else result.success(null)}}
+            }catch(_:Exception){main.post{if(ticket==epoch.get())result.error("TINYASR","Offline transcription failed. Re-select the matching language and VAD files in Settings → Offline speech engine, or try built-in offline voice.",null)else result.success(null)}}
             finally{mic?.release();busy.set(false)}
         }
     }

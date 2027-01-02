@@ -40,6 +40,7 @@ class PhoneModel {
   bool _cancelled=false;
   Map<String,dynamic>? metrics;
   bool _nativeActive=false;
+  bool replyLimited=false;
   void cancel(){_cancelled=true;_active?.close(force:true);if(_nativeActive)unawaited(NativeInference.cancel());}
   static const ollama='http://127.0.0.1:11434';
   static const llama='http://127.0.0.1:8080';
@@ -115,7 +116,7 @@ class PhoneModel {
     return models.first.id;
   }
   Future<String> answer(String q,List<Map<String,String>> history,{LocalModel? selected,List<LocalModel>? catalog,LocalModelIndex? catalogIndex,void Function(String)? onDelta,String memory='',bool short=false,bool keepWarm=true,String? imagePath,void Function(ContextManifest)? onContext,List<RecallCandidate> recall=const [],ContextManifest? prepared,String cacheScope=""}) async{
-    metrics=null;
+    metrics=null;replyLimited=false;
     final index=catalogIndex??LocalModelIndex(catalog??await discover(preferNative:selected==null||selected.provider==PhoneProvider.native,only:selected==null?null:{selected.provider}));
     if(index.models.isEmpty)throw StateError('No local chat models detected.');
     final chosen=selected==null?index.models.first:index.require(selected.key);
@@ -127,14 +128,16 @@ class PhoneModel {
     onContext?.call(manifest);
     final messages=manifest.messages.map((m)=>Map<String,dynamic>.from(m)).toList();
     final watch=Stopwatch()..start();int? first;
+    final limit=short&&history.isEmpty?64:256;
     void delta(String s){first??=watch.elapsedMilliseconds;onDelta?.call(s);}
     if(chosen.provider==PhoneProvider.native){
       if(imagePath!=null)throw UnsupportedError('Native text model does not support vision');
       _nativeActive=true;
       try{
-        final answer=await NativeInference.answer(chosen.id,messages,limit:short&&history.isEmpty?64:256,keep:keepWarm,scope:cacheScope,onDelta:delta);
+        final answer=await NativeInference.answer(chosen.id,messages,limit:limit,keep:keepWarm,scope:cacheScope,onDelta:delta);
         if(_cancelled)throw StateError('Cancelled');
         metrics=performanceMetrics(answer.metrics,first,watch.elapsedMilliseconds);
+        replyLimited=(answer.metrics['eval_count'] as num? ?? 0)>=limit;
         return answer.text;
       }finally{_nativeActive=false;}
     }
@@ -149,8 +152,10 @@ class PhoneModel {
         final file=File(imagePath);if(await file.length()>8*1024*1024)throw StateError('Image exceeds 8 MiB');
         messages.last['images']=[base64Encode(await file.readAsBytes())];
       }
+      final metadataMs=watch.elapsedMilliseconds;
       return _request(chosen.provider,'/api/chat',{'model':chosen.id,'messages':messages,'stream':true,
-        'keep_alive':keepWarm?'5m':0,'options':{'num_ctx':4096,'num_predict':short&&history.isEmpty?64:256,'temperature':0.3}},(res)async{
+        if(capabilities is List&&capabilities.contains('thinking')&&!chosen.id.toLowerCase().contains('gpt-oss'))'think':false,
+        'keep_alive':keepWarm?'5m':0,'options':{'num_ctx':4096,'num_predict':limit,'temperature':0.3}},(res)async{
         final out=StringBuffer();var size=0;var done=false;
         // Bound input before line splitting; never expose hidden thinking tokens.
         final lines=res.timeout(const Duration(seconds:90)).map((bytes){
@@ -162,7 +167,7 @@ class PhoneModel {
           if(value['error']!=null)throw StateError('Local inference failed.');
           final delta=value['message']?['content'];
           if(delta is String&&delta.isNotEmpty){out.write(delta);first??=watch.elapsedMilliseconds;onDelta?.call(delta);}
-          if(value['done']==true){done=true;metrics=performanceMetrics(value,first,watch.elapsedMilliseconds);break;}
+          if(value['done']==true){done=true;replyLimited=value['done_reason']=='length';metrics=performanceMetrics(value,first,watch.elapsedMilliseconds)..['metadataMs']=metadataMs;break;}
         }
         if(!done||out.toString().trim().isEmpty)throw StateError('Local inference did not complete.');
         return out.toString();
@@ -172,6 +177,7 @@ class PhoneModel {
     final data=await _json(chosen.provider,'/v1/chat/completions',{'model':chosen.id,'stream':false,'max_tokens':384,'temperature':0.3,'messages':messages});
     final answer=data['choices']?[0]?['message']?['content'];
     if(answer is! String||answer.trim().isEmpty)throw StateError('Local runtime returned no text.');
+    replyLimited=data['choices']?[0]?['finish_reason']=='length';
     metrics=performanceMetrics({},null,watch.elapsedMilliseconds);
     return answer;
   }

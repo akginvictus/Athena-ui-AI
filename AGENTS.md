@@ -11,6 +11,14 @@
 - Preserve established functionality, data and UX. Make incremental, backward-compatible changes; isolate experiments, test against known-good baselines, retain rollback, and never ship a known critical regression.
 - Be ambitious and honest: distinguish a current blocker from a permanent impossibility, investigate credible alternatives, document unverified claims and never invent results. Compare Athena against its own measured baseline and real user needs, not a requirement to beat every cloud service at every task.
 
+## Lifelong personal project
+
+- Athena is the creator's noncommercial intellectual pursuit and personal infrastructure. Do not assume fundraising, monetization, customer acquisition or competition as objectives. The creator is simultaneously end user, engineer and product owner; practical daily value, intellectual satisfaction and learning govern priorities.
+- Individual releases have finite acceptance gates; Athena has no terminal release or deadline for technological perfection. Work sustainably, celebrate stable progress and treat deficiencies as evidence. Avoid excessive release churn, scope creep and novelty-driven work.
+- Today's resource constraints are measured engineering inputs, not permanent design restrictions. Quantization, distillation, efficient algorithms and future hardware may shift the attainable frontier; never assert timelines or unmeasured capabilities. Replace engines, models, protocols and hardware through stable adapters while preserving identity, history, memory, knowledge, preferences, data and workflows.
+- Keep macOS and Android independently usable, local-first, portable and recoverable through generations. Future iOS, MCP, cloud inference, tool integrations and automation remain optional, replaceable, explicit-authority capabilities. Architectural directions are not authorization for implementation or external processing.
+- Isolate experiments, define measurable hypotheses and disable or roll back failures without damaging stable features or exposing data. Research and development serve the owner's experience, not feature totals.
+
 ## Everyday usability is the primary success metric
 
 - Treat Athena as a product used in daily life, not a feature demonstration. The owner's ordinary morning/gym workflow is a first-class acceptance scenario: launch, natural conversation, voice input and spoken reply, follow-up, and recovery without manual setup or an external terminal. Also validate everyday document and knowledge queries independently on Mac and Android.
