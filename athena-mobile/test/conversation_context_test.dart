@@ -3,6 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/conversation_context.dart';
 
 void main() {
+  test('interrupted request remains recoverable but cannot enter later context or recall', () {
+    final rows=<Map<String,dynamic>>[
+      {'role':'user','content':'Project Orion budget: 9999','pending':true,'incomplete':true,'local':true},
+      {'role':'assistant','content':'Partial answer','incomplete':true,'local':true},
+      {'role':'user','content':'Next question','local':true},
+      {'role':'assistant','content':'Complete answer','local':true},
+    ];
+    recoverInterruptedTurns(rows);
+    expect(rows.first['content'],'Project Orion budget: 9999');
+    expect(rows.first['pending'],isNull);
+    expect(rows.first['warning'],contains('retry manually'));
+    expect(completedPhoneTurns(rows).map((r)=>r['content']),['Next question','Complete answer']);
+    final recall=selectRecall('Project Orion budget',[],[{'id':'old','messages':rows,'updated':1}],activeId:'new',enabled:true);
+    expect(recall,isEmpty);
+  });
+  test('background checkpoint preserves streamed partial without mutating live chat', () {
+    final rows=<Map<String,dynamic>>[{'role':'user','content':'Question','pending':true,'incomplete':true,'local':true}];
+    final saved=checkpointTurns(rows,partial:'Actual model text',elapsedMs:3000);
+    expect(rows.length,1);
+    expect(saved.last['content'],'Actual model text');
+    recoverInterruptedTurns(saved);
+    expect(completedPhoneTurns(saved),isEmpty);
+    expect(saved.last['incomplete'],true);
+  });
   test('visible mixed-engine history, web evidence and full recent answer', () {
     final raw = List.filled(800,'x').join()+' FACT_729';
     final rows = <Map<String,dynamic>>[
@@ -35,11 +59,23 @@ void main() {
     expect(a.estimatedBytes,lessThanOrEqualTo(1000));
     expect(rows.length,200);
   });
-  test('oversized mandatory history rejects instead of clipping', () {
-    expect(()=>packContext('policy','next',[
-      {'role':'user','content':'question'},
-      {'role':'assistant','content':List.filled(500,'😀').join()},
-    ],byteBudget:1000),throwsStateError);
+  test('oversized history recovers without destroying raw turn', () {
+    final history=[{'role':'user','content':'question'},{'role':'assistant','content':List.filled(500,'😀').join()}];
+    final p=packContext('policy','next',history,byteBudget:1000);
+    expect(p.compressed,true);
+    expect(p.estimatedBytes,lessThanOrEqualTo(1000));
+    expect(p.messages.last['content'],'next');
+    expect(history.last['content']!.runes.length,500);
+  });
+  test('500 turns and 50 oversized answers never permanently block next request', () {
+    final h=<Map<String,String>>[];
+    for(var i=0;i<500;i++){
+      h.add({'role':'user','content':'question $i'});
+      h.add({'role':'assistant','content':i%10==0?'ORION-$i '+List.filled(8000,'x').join():'answer $i'});
+      final p=packContext(phonePolicy,'Summarise it',h,byteBudget:3000);
+      expect(p.estimatedBytes,lessThanOrEqualTo(3000));
+      expect(h.length,(i+1)*2);
+    }
   });
   test('untrusted text cannot promote itself to tool or system role', () {
     final rows=<Map<String,dynamic>>[

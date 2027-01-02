@@ -1,0 +1,376 @@
+[
+  {
+    "name": "explicit newer correction",
+    "query": "Project Orion budget?",
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "updated": 20,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Correction: Project Orion budget: 200",
+            "createdAt": 20,
+            "sent": 20
+          }
+        ]
+      },
+      {
+        "id": "n",
+        "updated": 30,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Nebula budget: 777",
+            "createdAt": 30,
+            "sent": 30
+          }
+        ]
+      }
+    ],
+    "included": [
+      "b:0"
+    ],
+    "excluded": [
+      "a:0"
+    ]
+  },
+  {
+    "name": "legacy conflict retained",
+    "query": "Orion budget?",
+    "chats": [
+      {
+        "id": "old",
+        "updated": 999,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100"
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "updated": 20,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Correction: Project Orion budget: 200",
+            "createdAt": 20,
+            "sent": 20
+          }
+        ]
+      }
+    ],
+    "included": [
+      "b:0",
+      "old:0"
+    ],
+    "excluded": []
+  },
+  {
+    "name": "duplicate retains provenance with newer representative",
+    "query": "Orion budget?",
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      },
+      {
+        "id": "dup",
+        "updated": 15,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 15,
+            "sent": 15
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "updated": 20,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Correction: Project Orion budget: 200",
+            "createdAt": 20,
+            "sent": 20
+          }
+        ]
+      }
+    ],
+    "included": [
+      "b:0"
+    ],
+    "excluded": [
+      "a:0",
+      "dup:0"
+    ]
+  },
+  {
+    "name": "entity separation",
+    "query": "Project Nebula budget?",
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "updated": 20,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Correction: Project Orion budget: 200",
+            "createdAt": 20,
+            "sent": 20
+          }
+        ]
+      },
+      {
+        "id": "n",
+        "updated": 30,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Nebula budget: 777",
+            "createdAt": 30,
+            "sent": 30
+          }
+        ]
+      }
+    ],
+    "included": [
+      "n:0"
+    ],
+    "excluded": []
+  },
+  {
+    "name": "scope boundary",
+    "query": "Orion budget?",
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      },
+      {
+        "id": "private",
+        "updated": 40,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 999",
+            "createdAt": 40,
+            "sent": 40
+          }
+        ],
+        "project": "other"
+      },
+      {
+        "id": "temp",
+        "updated": 40,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 999",
+            "createdAt": 40,
+            "sent": 40
+          }
+        ],
+        "temporary": true
+      }
+    ],
+    "included": [
+      "a:0"
+    ],
+    "excluded": []
+  },
+  {
+    "name": "opt in",
+    "query": "Orion budget?",
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      }
+    ],
+    "enabled": false,
+    "included": [],
+    "excluded": []
+  },
+  {
+    "name": "ambiguous reference",
+    "query": "What is it?",
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      }
+    ],
+    "included": [],
+    "excluded": []
+  },
+  {
+    "name": "pronoun recall",
+    "query": "What is its budget?",
+    "history": [
+      {
+        "role": "user",
+        "content": "Discuss Project Orion"
+      },
+      {
+        "role": "assistant",
+        "content": "Okay"
+      }
+    ],
+    "chats": [
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      },
+      {
+        "id": "n",
+        "updated": 30,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Nebula budget: 777",
+            "createdAt": 30,
+            "sent": 30
+          }
+        ]
+      }
+    ],
+    "included": [
+      "a:0"
+    ],
+    "excluded": []
+  },
+  {
+    "name": "short named project",
+    "query": "Project AI budget?",
+    "chats": [
+      {
+        "id": "ai",
+        "updated": 1,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project AI budget: 42",
+            "createdAt": 1,
+            "sent": 1
+          }
+        ]
+      },
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      }
+    ],
+    "included": [
+      "ai:0"
+    ],
+    "excluded": []
+  },
+  {
+    "name": "model assertions never recalled",
+    "query": "Orion budget?",
+    "chats": [
+      {
+        "id": "fake",
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "Project Orion budget: 999"
+          }
+        ]
+      },
+      {
+        "id": "a",
+        "updated": 10,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Project Orion budget: 100",
+            "createdAt": 10,
+            "sent": 10
+          }
+        ]
+      }
+    ],
+    "included": [
+      "a:0"
+    ],
+    "excluded": []
+  }
+]

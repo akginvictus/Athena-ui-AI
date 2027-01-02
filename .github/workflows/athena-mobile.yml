@@ -2,14 +2,14 @@ name: Athena Mobile APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, athena-2.0-next, athena-mobile-next, athena-phone-next, athena-studio-next, athena-v12.2-next, athena-v12.3-next, athena-v12.4-next, athena-v13-context]
-    paths: ['athena-mobile/**', '.github/workflows/athena-mobile.yml']
+    branches: [main, athena-2.0-next, athena-mobile-next, athena-phone-next, athena-studio-next, athena-v12.2-next, athena-v12.3-next, athena-v12.4-next, athena-v13-context, athena-v13-foundation]
+    paths: ['athena-mobile/**', 'Athena.v13.4.py', 'athena12/intelligence_benchmark.py', 'athena12/device_latency_gate.py', 'athena12/test_mac_context.py', 'athena12/test_document_execution.py', '.github/workflows/athena-mobile.yml']
 permissions:
   contents: read
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,8 +17,15 @@ jobs:
           python-version: '3.12'
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y poppler-utils
-          python3 Athena.v12.5.py --self-test
-          python3 athena12/test_mac_context.py Athena.v12.5.py
+          python3 -m pip install -r athena12/document-requirements.txt
+          python3 Athena.v13.4.py --self-test
+          ATHENA_TEST_FILE=Athena.v13.4.py python3 athena12/test_document_execution.py
+          python3 athena12/test_mac_context.py Athena.v13.4.py
+          python3 athena12/intelligence_benchmark.py --self-test
+          python3 athena12/device_latency_gate.py --self-test
+          python3 athena12/test_runtime_foundation.py
+          c++ -std=c++17 athena-mobile/native-tests/prefix_cache_test.cpp -o "$RUNNER_TEMP/prefix-cache-test"
+          "$RUNNER_TEMP/prefix-cache-test"
           python3 athena-mobile/gateway/test_gateway.py -v
           python3 athena-mobile/gateway/benchmark.py
       - uses: actions/setup-java@v4
@@ -29,7 +36,14 @@ jobs:
         with:
           flutter-version: '3.32.8'
           channel: stable
+      - run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ ! -x "$SDK/cmake/3.22.1/bin/cmake" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"
+          fi
       - run: bash athena-mobile/build-android.sh "$RUNNER_TEMP/athena_mobile"
+        env:
+          ATHENA_TINYASR: "1"
       - run: |
           mkdir -p dist
           cp "$RUNNER_TEMP/athena_mobile/build/app/outputs/flutter-apk/app-debug.apk" dist/Athena.Mobile.apk

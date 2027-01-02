@@ -14,12 +14,35 @@ class Fake:
 
 class Tests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v12.4.py')
+    def setUpClass(cls):cls.core=m.load_core(ROOT/'Athena.v13.4.py')
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.g=m.Gateway(self.core,pathlib.Path(self.temp.name), '100.64.1.2',18443,18743,model_gateway=Fake())
         self.token=self.g.pair({'code':self.g.code})['token'];self.p=self.g.principal(self.token)
     def tearDown(self):self.temp.cleanup()
+    def test_full_history_and_limit_warning(self):
+        previous='Beginning '+('x'*1200)+' END FACT 729'
+        history=[{'role':'user','content':'Previous question'},{'role':'assistant','content':previous}]
+        def reply(*args,**kwargs):
+            self.assertEqual(args[2][-2]['content'],previous)
+            kwargs['completion_info']['limited']=True
+            return 'Partial paragraph'
+        with patch.object(self.g.models,'complete',side_effect=reply):
+            result=self.g.chat(self.p,self.token,{'question':'Summarise it','chat':'c'*32,'history':history})
+        self.assertTrue(result['incomplete'])
+        self.assertIn('Reply limit reached',result['warning'])
+    def test_budget_drops_only_whole_older_turns(self):
+        history=[{'role':role,'content':str(i)+'é'*7000} for i in range(3) for role in ('user','assistant')]
+        # Each pair is ~28KB: reject explicitly instead of dropping the latest answer.
+        with patch.object(self.g.models,'complete') as model:
+            with self.assertRaisesRegex(ValueError,'Recent turn exceeds'):
+                self.g.chat(self.p,self.token,{'question':'Summarise','chat':'c'*32,'history':history})
+            model.assert_not_called()
+        history=[{'role':role,'content':str(i)+'x'*7000} for i in range(3) for role in ('user','assistant')]
+        with patch.object(self.g.models,'complete',return_value='OK') as model:
+            result=self.g.chat(self.p,self.token,{'question':'Summarise','chat':'c'*32,'history':history})
+            self.assertEqual(model.call_args.args[2][1:-1],history[-2:])
+        self.assertIn('Older turns omitted',result['warning'])
     def test_document_1000_pages(self):
         import shutil
         if not shutil.which('pdftotext') or not shutil.which('pdfinfo'):self.skipTest('Poppler not installed')
@@ -163,6 +186,17 @@ class Tests(unittest.TestCase):
             self.assertEqual(ask({'Origin':'https://example.test'}),403)
             self.assertEqual(ask({'Host':'evil.test'}),403)
             self.assertEqual(ask({'Authorization':'Bearer wrong'}),401)
+            # All authenticated gateway routes reject wrong credentials before any work.
+            for route in ('models','profile','studio','chat','history','open','delete'):
+                with self.subTest(route=route):
+                    self.assertEqual(ask({'Authorization':'Bearer wrong'},'/v1/'+route),401)
+            self.assertEqual(ask({},'/v1/history'),200)
+            self.assertEqual(ask({},'/v1/open'),400)
+            self.assertEqual(ask({},'/v1/delete'),400)
+            self.assertEqual(ask({},'/v1/chat'),400)
+            self.assertEqual(ask({},'/v1/studio'),401)
+            self.assertEqual(ask({},'/v1/missing'),404)
+            self.assertEqual(ask({},'/v1/attachment'),400)
             import json,hashlib
             self.g.code='fresh';self.g.fingerprint=fp
             def pair(route,data):

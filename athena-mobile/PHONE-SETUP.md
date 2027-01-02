@@ -1,3 +1,7 @@
+# Native phone intelligence (v13.4 candidate)
+
+Open Settings → Phone AI → Get Qwen model. Download an instruct GGUF (Q4_K_M, 1.5B recommended first), then select Import local GGUF model. No terminal is needed. The model stays in app-private storage; inference is offline. Native CPU is text only; use Nano or another verified vision model for images. Import copies the file; reserve space. Existing external engines remain optional below.
+
 # Athena on the phone — 0.3 candidate
 Athena uses a local model process; the app does not bundle model weights. The previous client only looked at llama.cpp port 8080, which is why installing or running Ollama on its default port did not work. The new client discovers both fixed loopback endpoints:
 - Ollama at 127.0.0.1:11434 (native tags/show/chat API, streaming).

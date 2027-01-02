@@ -1,0 +1,102 @@
+[
+  [
+    "what is today's date",
+    "2028-02-29"
+  ],
+  [
+    "what is tomorrow's date",
+    "2028-03-01"
+  ],
+  [
+    "what was yesterday's date",
+    "2028-02-28"
+  ],
+  [
+    "What date is it?",
+    "2028-02-29"
+  ],
+  [
+    "What is the current date?",
+    "2028-02-29"
+  ],
+  [
+    "What is 47 times 13?",
+    "611"
+  ],
+  [
+    "Calculate -3 multiplied by -7",
+    "21"
+  ],
+  [
+    "100 plus 70",
+    "170"
+  ],
+  [
+    "3 minus 9",
+    "-6"
+  ],
+  [
+    "-5 - -7",
+    "2"
+  ],
+  [
+    "Which is larger, -2 or -8?",
+    "-2 is larger."
+  ],
+  [
+    "Which is larger, 5 or 5?",
+    "5 and 5 are equal."
+  ],
+  [
+    "9999999*9999999",
+    "99999980000001"
+  ],
+  [
+    "What did Apple announce today?",
+    null
+  ],
+  [
+    "What is Python?",
+    null
+  ],
+  [
+    "What will happen tomorrow?",
+    null
+  ],
+  [
+    "Compare that with 8",
+    null
+  ],
+  [
+    "1+2 and search web",
+    null
+  ],
+  [
+    "what is today's date in Tokyo",
+    null
+  ],
+  [
+    "10000000*10000000",
+    null
+  ],
+  [
+    "What time is it?",
+    "23:00"
+  ],
+  [
+    "What is the current time?",
+    "23:00"
+  ],
+  [
+    "What is the time in Tokyo?",
+    null
+  ],
+  [
+    "What is 47 times 13? Output only the number.",
+    "611"
+  ],
+  [
+    "What is 47 times 13? Explain the derivation.",
+    null
+  ]
+]
