@@ -106,6 +106,33 @@ void main(){
     expect(rows.single['url'],'https://example.org');
     expect(Gateway.verification(List.filled(64,'a').join(),List.filled(64,'b').join(),List.filled(64,'c').join()),'MIMJZ');
   });
+  testWidgets('failed local inference preserves request in encrypted workspace before and after the call', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    String? saved;bool pendingWasStored=false;
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='loadWorkspace')return saved;
+      if(call.method=='storeWorkspace'){saved=call.arguments as String;return null;}
+      if(call.method=='nanoStatus')return 'available';
+      if(call.method=='nanoAnswer'){pendingWasStored=saved?.contains('"pending":true')==true;throw PlatformException(code:'TEST',message:'Inference interrupted');}
+      if(call.method=='tasks')return '[]';
+      return null;
+    });
+    addTearDown(()=>messenger.setMockMethodCallHandler(native,null));
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('General chat'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Gemini Nano · on device'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'Describe a synthetic test scenario.');
+    await tester.tap(find.byTooltip('Send'));await tester.pumpAndSettle();
+    expect(pendingWasStored,true);
+    final rows=(jsonDecode(saved!)['chats'] as List).single['messages'] as List;
+    expect(rows.single['content'],'Describe a synthetic test scenario.');
+    expect(rows.single['incomplete'],true);
+    expect(rows.single['pending'],isNull);
+    expect(find.text('Request failed · retry manually'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('restored web answer reaches Gemini Nano follow-up', (tester) async {
     tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);

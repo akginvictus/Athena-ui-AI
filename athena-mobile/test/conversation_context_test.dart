@@ -3,6 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/conversation_context.dart';
 
 void main() {
+  test('interrupted request remains recoverable but cannot enter later context or recall', () {
+    final rows=<Map<String,dynamic>>[
+      {'role':'user','content':'Project Orion budget: 9999','pending':true,'incomplete':true,'local':true},
+      {'role':'assistant','content':'Partial answer','incomplete':true,'local':true},
+      {'role':'user','content':'Next question','local':true},
+      {'role':'assistant','content':'Complete answer','local':true},
+    ];
+    recoverInterruptedTurns(rows);
+    expect(rows.first['content'],'Project Orion budget: 9999');
+    expect(rows.first['pending'],isNull);
+    expect(rows.first['warning'],contains('retry manually'));
+    expect(completedPhoneTurns(rows).map((r)=>r['content']),['Next question','Complete answer']);
+    final recall=selectRecall('Project Orion budget',[],[{'id':'old','messages':rows,'updated':1}],activeId:'new',enabled:true);
+    expect(recall,isEmpty);
+  });
+  test('background checkpoint preserves streamed partial without mutating live chat', () {
+    final rows=<Map<String,dynamic>>[{'role':'user','content':'Question','pending':true,'incomplete':true,'local':true}];
+    final saved=checkpointTurns(rows,partial:'Actual model text',elapsedMs:3000);
+    expect(rows.length,1);
+    expect(saved.last['content'],'Actual model text');
+    recoverInterruptedTurns(saved);
+    expect(completedPhoneTurns(saved),isEmpty);
+    expect(saved.last['incomplete'],true);
+  });
   test('visible mixed-engine history, web evidence and full recent answer', () {
     final raw = List.filled(800,'x').join()+' FACT_729';
     final rows = <Map<String,dynamic>>[

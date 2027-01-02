@@ -107,7 +107,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   bool get phoneCouncil=>mode=='phoneCompare'||mode=='phoneConsensus';
   Future<void> persist()async{
     if(!workspaceReady)return;
-    if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages.map((x)=>Map<String,dynamic>.from(x)).toList(),'updated':DateTime.now().millisecondsSinceEpoch};
+    if(messages.isNotEmpty)localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':checkpointTurns(messages,partial:busy&&streamReceived?partial:'',elapsedMs:responseClock.elapsedMilliseconds),'updated':DateTime.now().millisecondsSinceEpoch};
     try{
       final raw=jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'memorySources':memorySources,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth});
       if(raw.length>1500000)throw StateError('Storage limit');
@@ -119,7 +119,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       final raw=await native.invokeMethod<String>('loadWorkspace');
       if(raw!=null){
         final data=jsonDecode(raw) as Map;
-        for(final row in (data['chats'] as List? ?? [])){final c=Map<String,dynamic>.from(row);localChats[c['id'] as String]=c;}
+        for(final row in (data['chats'] as List? ?? [])){final c=Map<String,dynamic>.from(row);final restored=(c['messages'] as List).map((e)=>Map<String,dynamic>.from(e)).toList();recoverInterruptedTurns(restored);c['messages']=restored;localChats[c['id'] as String]=c;}
         memory=(data['memory'] as String? ?? '');memorySources=validateMemorySources(data['memorySources']);savedRecall=data['savedRecall']==true;speakReplies=data['speak']==true;
         phoneSelected=(data['councilMembers'] as List? ?? []).whereType<String>().take(4).toList();councilSynth=data['councilSynth'] as String? ?? 'nano';
         final active=data['active'] as String?;
@@ -158,7 +158,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         await loadWorkspace();
         toast('Backup restored. Pairing and reminders were not changed.');
       }else{
-        if(messages.isNotEmpty&&messages.last['role']=='assistant')localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages,'updated':DateTime.now().millisecondsSinceEpoch};
+        if(messages.isNotEmpty)localChats[session]={'id':session,'title':messages.first['content'].toString().split('\n').first,'messages':messages,'updated':DateTime.now().millisecondsSinceEpoch};
         final data=validatedWorkspace(jsonEncode({'active':session,'chats':localChats.values.toList(),'memory':memory,'memorySources':memorySources,'savedRecall':savedRecall,'speak':speakReplies,'councilMembers':phoneSelected,'councilSynth':councilSynth}));
         final bytes=await native.invokeMethod<Uint8List>('encryptWorkspace',{'workspace':jsonEncode(data),'password':password});
         if(bytes==null||!mounted)return;
@@ -468,7 +468,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   @override void initState() {super.initState();WidgetsBinding.instance.addObserver(this);load();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     foreground=state==AppLifecycleState.resumed;
-    if(state==AppLifecycleState.paused||state==AppLifecycleState.detached){if(page==1&&busy)stopWaiting();else unawaited(stopVoice());}
+    if(state==AppLifecycleState.paused||state==AppLifecycleState.detached){if(page==1&&busy)stopWaiting();else{unawaited(stopVoice());if(busy)unawaited(persist());}}
   }
   @override void dispose() {WidgetsBinding.instance.removeObserver(this);listenTicket++;voiceTicket++;unawaited(native.invokeMethod<void>('stopVoice').catchError((_){}));speechPoll?.cancel();phoneRequest?.cancel();gateway?.cancel();input.dispose(); pair.dispose();scroll.dispose();super.dispose();}
   Future<void> load() async {
@@ -507,7 +507,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final result=<Map<String,String>>[];
     for(var i=1;i<messages.length;i++){
       final a=messages[i],q=messages[i-1];
-      if(a['role']=='assistant'&&q['role']=='user'&&a['incomplete']!=true&&a['local']==local&&q['local']==local){
+      if(a['role']=='assistant'&&q['role']=='user'&&a['incomplete']!=true&&q['incomplete']!=true&&a['local']==local&&q['local']==local){
         result.add({'role':'user','content':q['content'] as String});
         result.add({'role':'assistant','content':a['content'] as String});
       }
@@ -586,10 +586,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     try{phoneHistory=completedPhoneTurns(messages);}catch(e){toast(e.toString());return;}
     if(mode=='phone'||mode=='nano')lastPhoneMode=mode;
     unawaited(stopVoice());
-    final ticket=++generation;responseClock..reset()..start();
-    final turn=<String,dynamic>{'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch};
+    final ticket=++generation;lastPaint=0;responseClock..reset()..start();
+    final turn=<String,dynamic>{'role':'user','content':q,'createdAt':DateTime.now().millisecondsSinceEpoch,'pending':true,'incomplete':true,'local':localMode};
     setState((){busy=true;partial='';contextNote='';contextAudit=null;streamReceived=false;messages.add(turn);input.clear();});bottom();
     try {
+      await persist();
+      if(!mounted||ticket!=generation)return;
       Map<String,dynamic> data;bool onPhone=false;
       final isImage=file!=null&&RegExp(r'\.(png|jpe?g|webp)$',caseSensitive:false).hasMatch(file.name);
       final image=localMode?(isImage?file:(file==null&&imageSession==session?localImage:null)):null;
@@ -655,14 +657,14 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       if(!mounted||ticket!=generation)return;
       responseClock.stop();
       if(data['answer'] is! String || (data['answer'] as String).trim().isEmpty)throw StateError('Model returned no answer.');
-      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote,if(phoneRequest?.replyLimited==true)'Reply limit reached; answer may be incomplete'].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(data['incomplete']==true||phoneRequest?.replyLimited==true)'replyLimited':true,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,if(onPhone&&!phoneCouncil&&phoneRequest?.metrics!=null)'performance':phoneRequest!.metrics,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
+      setState((){if(file!=null){attachment=null;turn['content']=q+'\n\nAttachment: '+file.name;if(!isImage){localImage=null;imageSession=null;}for(final row in messages){if(row!=turn&&row['document'] is Map)row['documentActive']=false;}}if(!onPhone)online=true;status=onPhone?'On this phone':'Mac connected';turn['local']=onPhone;turn.remove('pending');turn.remove('incomplete');messages.add({'role':'assistant','content':data['answer'],'sources':data['sources'],'warning':[if(data['warning']!=null)data['warning'].toString(),if(contextNote.isNotEmpty)contextNote,if(phoneRequest?.replyLimited==true)'Reply limit reached; answer may be incomplete'].join(' · '),'local':onPhone,'elapsedMs':responseClock.elapsedMilliseconds,if(data['incomplete']==true||phoneRequest?.replyLimited==true)'replyLimited':true,if(onPhone&&contextAudit!=null)'contextAudit':contextAudit,if(onPhone&&!phoneCouncil&&phoneRequest?.metrics!=null)'performance':phoneRequest!.metrics,'engine':onPhone?(phoneCouncil?'Local Council':mode=='nano'?'Gemini Nano':phoneChoice?.label??'Local phone model'):(model.isEmpty?'Mac model':model)});});
       await persist();if(mounted&&(!talkOrigin||page==1)&&shouldSpeak&&ticket==generation)await speak(data['answer'].toString());
-    }catch(e){if(mounted&&ticket==generation)setState((){messages.remove(turn);input.text=q;if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
+    }catch(e){if(mounted&&ticket==generation)setState((){turn.remove('pending');turn['incomplete']=true;turn['warning']='Request failed · retry manually';input.text=q;if(streamReceived&&partial.isNotEmpty)messages.add({'role':'assistant','content':partial,'local':true,'warning':'Failed · partial output','incomplete':true,'elapsedMs':responseClock.elapsedMilliseconds});if(!localMode&&!phoneCouncil)online=false;if(mode=='phone'&&file==null){phoneConfirmed=false;phoneModels=[];}});if(ticket==generation&&mounted){await persist();if(!mounted||ticket!=generation)return;toast(e is StateError?e.message.toString():e is PlatformException?(e.message??'Local operation failed.'):mode=='nano'?'Gemini Nano unavailable. Check phone intelligence.':mode=='phone'?'Local model unavailable. Your message is kept. Tap Phone intelligence to check setup.':'Could not complete the request. Your message is kept. Check the connection and try again.');}}
     finally {if(mounted&&ticket==generation){responseClock.stop();setState((){busy=false;partial='';});phoneRequest=null;bottom();}}
   }
   void stopWaiting(){
     generation++;responseClock.stop();stopVoice();native.invokeMethod('nanoCancel').catchError((_)=>null);gateway?.cancel();phoneRequest?.cancel();phoneRequest=null;
-    setState((){if(busy&&messages.isNotEmpty&&messages.last['role']=='user'){if(partial.isNotEmpty&&streamReceived){messages.add({'role':'assistant','content':partial,'local':true,'warning':'Stopped · partial output','incomplete':true,'elapsedMs':responseClock.elapsedMilliseconds});messages[messages.length-2]['local']=true;}else{input.text=messages.removeLast()['content'] as String;}}busy=false;partial='';});persist();
+    setState((){if(busy&&messages.isNotEmpty&&messages.last['role']=='user'){final interrupted=messages.last;interrupted.remove('pending');interrupted['incomplete']=true;interrupted['warning']='Stopped · retry manually';if(partial.isNotEmpty&&streamReceived){messages.add({'role':'assistant','content':partial,'local':true,'warning':'Stopped · partial output','incomplete':true,'elapsedMs':responseClock.elapsedMilliseconds});}else{input.text=interrupted['content'] as String;}}busy=false;partial='';});persist();
   }
   void pause(){
     stopWaiting();setState((){paused=true;online=false;phoneConfirmed=false;status='Paused';});

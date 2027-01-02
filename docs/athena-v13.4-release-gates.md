@@ -34,3 +34,9 @@ Voice: choose an installed offline English UK voice in Settings, preview and con
 Golden Dataset: `python3 athena12/intelligence_benchmark.py --dataset /private/owner-cases.json --answers /private/device-answers.json`. Run separately against each engine and platform with matched fixtures. Existing evaluator schema requires all ten categories and labelled regex checks; output includes per-category counts and failed case IDs. Pattern checks alone are not semantic acceptance; owner must assess critical facts, citations, execution and unsupported tasks. Do not upload the dataset or raw outputs. No owner dataset available in this environment.
 
 The synthetic retrieval benchmark now imports v13.4, not v13.3. It tests 50 original facts, two collection-isolation cases and one deletion case. It does not measure hallucination, full document completeness, or semantic answer correctness.
+
+## Follow-up P0 candidate
+
+- AF-02/34/44: persist in-flight text before inference, checkpoint actual streamed text on backgrounding, retain failed/cancelled text and partial output, mark recovered requests interrupted; never replay automatically. Incomplete requests excluded from later inference and recall. Force-kill, attachment recovery and full device lifecycle still require testing.
+- AF-50: restore accepts the current numeric inference metadata (`cached_prompt_tokens`, `requested_offload_layers`, `metadataMs`); unknown fields still fail validation. Added regression fixtures. Clean-device encrypted restore remains unverified.
+- CI/build pending for these changes; no production promotion. Physical latency, offline ASR/TTS, semantic grounding and private Golden Dataset gates remain blocking, as do the other unevidenced P0 acceptance scenarios. No new dependency or model swap.

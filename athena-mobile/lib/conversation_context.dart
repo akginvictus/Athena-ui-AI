@@ -7,7 +7,7 @@ List<Map<String, String>> completedPhoneTurns(List<Map<String, dynamic>> rows) {
   final history = <Map<String, String>>[];
   for (var i = 1; i < rows.length; i++) {
     final q = rows[i - 1], a = rows[i];
-    if (q['role'] != 'user' || a['role'] != 'assistant' || a['incomplete']==true) continue;
+    if (q['role'] != 'user' || a['role'] != 'assistant' || (a['incomplete']==true||q['incomplete']==true)) continue;
     if (q['content'] is! String || a['content'] is! String) {
       throw StateError('Conversation contains a damaged turn.');
     }
@@ -15,6 +15,27 @@ List<Map<String, String>> completedPhoneTurns(List<Map<String, dynamic>> rows) {
     history.add({'role': 'assistant', 'content': a['content'] as String});
   }
   return history;
+}
+
+/// Snapshot without mutating live chat; only actual streamed model text is
+/// supplied by the caller, never loading/status messages.
+List<Map<String,dynamic>> checkpointTurns(List<Map<String,dynamic>> rows,{String partial='',int elapsedMs=0}) {
+  final snapshot=rows.map((row)=>Map<String,dynamic>.from(row)).toList();
+  if(snapshot.isNotEmpty&&snapshot.last['pending']==true&&partial.isNotEmpty){
+    snapshot.add({'role':'assistant','content':partial,'local':snapshot.last['local']==true,'incomplete':true,'warning':'Interrupted · partial output','elapsedMs':elapsedMs});
+  }
+  return snapshot;
+}
+
+/// A persisted in-flight request is not a completed turn after process death.
+/// Preserve its original text for explicit retry; never replay automatically.
+void recoverInterruptedTurns(List<Map<String,dynamic>> rows) {
+  for(final row in rows){
+    if(row['role']=='user'&&row['pending']==true){
+      row.remove('pending');row['incomplete']=true;
+      row['warning']='Interrupted before completion · retry manually';
+    }
+  }
 }
 
 /// Rebuildable on demand from the encrypted workspace: no second plaintext index.
@@ -42,7 +63,7 @@ List<RecallCandidate> selectRecall(String query,List<Map<String,String>> history
     final id=chat['id'];if(id is! String||id==activeId||chat['temporary']==true||(chat['project']??'')!=activeProject||chat['messages'] is! List)continue;
     final rows=chat['messages'] as List;final updated=chat['updated'] is int?chat['updated'] as int:0;
     for(var i=0;i<rows.length;i++){
-      final row=rows[i];if(row is! Map||row['role']!='user'||row['content'] is! String||row['document']!=null||(row['files'] is List&&(row['files'] as List).isNotEmpty)||row['local']==false)continue;
+      final row=rows[i];if(row is! Map||row['role']!='user'||row['incomplete']==true||row['pending']==true||row['content'] is! String||row['document']!=null||(row['files'] is List&&(row['files'] as List).isNotEmpty)||row['local']==false)continue;
       final text=(row['content'] as String).trim();if(text.isEmpty||text.endsWith('?'))continue;
       final words=contextTerms(text);
       if(entity!=null&&!text.toLowerCase().split(RegExp(r'[^a-z0-9_-]+')).contains(entity))continue;
