@@ -34,4 +34,12 @@ Review scope: 2027-01-02; v13.4 direct manifests and pinned native sources. Full
 ## Binary-specific audit (2027-01-02)
 
 See [verified APK inventory](docs/athena-apk-audit-2027-01-02.json) and [audit findings](docs/athena-apk-audit-2027-01-02.md).
-Flutter's generated notice bundle includes MPL-2.0 notices for dbus and fallback_root_certificates. MPL-covered source, when distributed in executable form, must remain available under MPL terms; this does not relicense Athena. See [dbus 0.7.15 license/source](https://pub.dev/packages/dbus/versions/0.7.15/license), [Dart SDK source](https://github.com/dart-lang/sdk), and [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). Verify the exact Flutter/Dart engine source and coverage before release.
+Flutter's generated notice bundle includes MPL-2.0 notices for dbus and fallback_root_certificates. MPL-covered source, when distributed in executable form, must remain available under MPL terms; this does not relicense Athena. See [dbus 0.7.15 license/source](https://pub.dev/packages/dbus/versions/0.7.15/license), [Dart 3.8.1 fallback certificate source](https://github.com/dart-lang/sdk/tree/3.8.1/third_party/fallback_root_certificates), and [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). Verify the exact Flutter/Dart engine source and coverage before release.
+
+## Mac archive and supplemental dependency review
+
+See the [Mac archive audit](docs/athena-mac-licence-audit-2027-01-02.md). Published historical ZIPs contain source only, not a prebuilt Mac binary. For redistribution, keep project licensing files with them. The current Mac updater relies on an existing installation; its installed native components are not part of this archive audit.
+
+Separately installed optional components screened: [NumPy](https://github.com/numpy/numpy/blob/main/LICENSE.txt) (BSD-3-Clause), [hnswlib](https://github.com/nmslib/hnswlib) (Apache-2.0), [sentence-transformers](https://github.com/huggingface/sentence-transformers/blob/main/LICENSE) (Apache-2.0), [watchdog](https://github.com/gorakhargosh/watchdog/blob/master/COPYING) (Apache-2.0) and [qrcode](https://github.com/lincolnloop/python-qrcode) (BSD-3-Clause). Exact installed binary distributions and dependencies remain separately licensed.
+
+Flutter engine notice obligations include attribution to the FreeType Project. The Material Icons font uses Apache-2.0. Preserve the full Flutter notice bundle. The Google GenAI SDK is subject to [additional terms](https://developers.google.com/ml-kit/genai-terms); Google says input/output processing is on-device, but SDK performance/use metrics may be transmitted to Google. Inform users and do not claim zero SDK network activity.
