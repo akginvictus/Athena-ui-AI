@@ -1,6 +1,6 @@
 # Third-party licensing
 
-Athena's own source code is Apache-2.0. This does not relicense upstream code, SDKs, models, media, trademarks or user data. Preserve their original copyright and license notices. No model weights are bundled by the current v13 Android build.
+Athena's own source code is Apache-2.0. This does not relicense upstream code, SDKs, models, media, trademarks or user data. Preserve their original copyright and license notices. No user-selected LLM, speech or image-generation checkpoint is bundled by the current v13 Android build. The inspected APK does include Google ML Kit OCR/barcode model assets subject to separate SDK terms.
 
 ## Direct dependency screening
 
@@ -30,3 +30,8 @@ Ollama, ComfyUI, operating-system frameworks, speech voices, Tailscale, FFmpeg a
 - Check every dependency change; do not overwrite or remove copyright notices. Contributions must be authorized for Apache-2.0 distribution.
 
 Review scope: 2027-01-02; v13.4 direct manifests and pinned native sources. Full resolved-artifact audit remains open.
+
+## Binary-specific audit (2027-01-02)
+
+See [verified APK inventory](docs/athena-apk-audit-2027-01-02.json) and [audit findings](docs/athena-apk-audit-2027-01-02.md).
+Flutter's generated notice bundle includes MPL-2.0 notices for dbus and fallback_root_certificates. MPL-covered source, when distributed in executable form, must remain available under MPL terms; this does not relicense Athena. See [dbus 0.7.15 license/source](https://pub.dev/packages/dbus/versions/0.7.15/license), [Dart SDK source](https://github.com/dart-lang/sdk), and [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). Verify the exact Flutter/Dart engine source and coverage before release.

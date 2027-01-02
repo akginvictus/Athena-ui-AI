@@ -1,0 +1,756 @@
+{
+  "apk_sha256": "b4ab14f361e6fc6eb05b73436ccc82085ccf3098dccc53345b548fe2bf509dce",
+  "crc_ok": true,
+  "embedded_version_metadata": {
+    "META-INF/androidx.activity_activity.version": "1.10.1",
+    "META-INF/androidx.annotation_annotation-experimental.version": "1.4.1",
+    "META-INF/androidx.appcompat_appcompat-resources.version": "1.6.1",
+    "META-INF/androidx.appcompat_appcompat.version": "1.6.1",
+    "META-INF/androidx.arch.core_core-runtime.version": "task ':arch:core:core-runtime:writeVersionFile' property 'version'",
+    "META-INF/androidx.camera.featurecombinationquery_featurecombinationquery.version": "1.5.0",
+    "META-INF/androidx.camera_camera-camera2.version": "1.5.0",
+    "META-INF/androidx.camera_camera-core.version": "1.5.0",
+    "META-INF/androidx.camera_camera-lifecycle.version": "1.5.0",
+    "META-INF/androidx.core_core-ktx.version": "1.15.0",
+    "META-INF/androidx.core_core-viewtree.version": "1.0.0",
+    "META-INF/androidx.core_core.version": "1.15.0",
+    "META-INF/androidx.cursoradapter_cursoradapter.version": "1.0.0",
+    "META-INF/androidx.customview_customview.version": "1.0.0",
+    "META-INF/androidx.drawerlayout_drawerlayout.version": "1.0.0",
+    "META-INF/androidx.emoji2_emoji2-views-helper.version": "1.2.0",
+    "META-INF/androidx.emoji2_emoji2.version": "1.2.0",
+    "META-INF/androidx.exifinterface_exifinterface.version": "1.3.7",
+    "META-INF/androidx.fragment_fragment.version": "1.7.1",
+    "META-INF/androidx.interpolator_interpolator.version": "1.0.0",
+    "META-INF/androidx.lifecycle_lifecycle-livedata-core-ktx.version": "2.8.7",
+    "META-INF/androidx.lifecycle_lifecycle-livedata-core.version": "2.8.7",
+    "META-INF/androidx.lifecycle_lifecycle-livedata.version": "2.8.7",
+    "META-INF/androidx.lifecycle_lifecycle-process.version": "2.8.7",
+    "META-INF/androidx.lifecycle_lifecycle-runtime.version": "2.8.7",
+    "META-INF/androidx.lifecycle_lifecycle-viewmodel-savedstate.version": "2.8.7",
+    "META-INF/androidx.lifecycle_lifecycle-viewmodel.version": "2.8.7",
+    "META-INF/androidx.loader_loader.version": "1.0.0",
+    "META-INF/androidx.profileinstaller_profileinstaller.version": "1.4.0",
+    "META-INF/androidx.savedstate_savedstate.version": "1.2.1",
+    "META-INF/androidx.startup_startup-runtime.version": "1.1.1",
+    "META-INF/androidx.tracing_tracing-ktx.version": "1.2.0",
+    "META-INF/androidx.tracing_tracing.version": "1.2.0",
+    "META-INF/androidx.vectordrawable_vectordrawable-animated.version": "1.1.0",
+    "META-INF/androidx.vectordrawable_vectordrawable.version": "1.1.0",
+    "META-INF/androidx.versionedparcelable_versionedparcelable.version": "1.1.1",
+    "META-INF/androidx.viewpager_viewpager.version": "1.0.0",
+    "META-INF/androidx.window.extensions.core_core.version": "1.0.0",
+    "META-INF/androidx.window_window-java.version": "1.2.0",
+    "META-INF/androidx.window_window.version": "1.2.0",
+    "META-INF/kotlinx_coroutines_android.version": "1.10.2",
+    "META-INF/kotlinx_coroutines_core.version": "1.10.2",
+    "META-INF/kotlinx_coroutines_guava.version": "1.10.2",
+    "barcode-scanning-common.properties": "version=17.0.0\nclient=barcode-scanning-common\nbarcode-scanning-common_client=17.0.0",
+    "barcode-scanning.properties": "version=17.3.0\nclient=barcode-scanning\nbarcode-scanning_client=17.3.0",
+    "common.properties": "version=18.11.1\nclient=common\ncommon_client=18.11.1",
+    "firebase-annotations.properties": "version=16.0.0\nclient=firebase-annotations\nfirebase-annotations_client=16.0.0",
+    "firebase-components.properties": "version=16.1.0\nclient=firebase-components\nfirebase-components_client=16.1.0",
+    "firebase-encoders-json.properties": "version=17.1.0\nclient=firebase-encoders-json\nfirebase-encoders-json_client=17.1.0",
+    "firebase-encoders.properties": "version=16.1.0\nclient=firebase-encoders\nfirebase-encoders_client=16.1.0",
+    "genai-common.properties": "version=1.0.0\nclient=genai-common\ngenai-common_client=1.0.0",
+    "genai-prompt.properties": "version=1.0.0\nclient=genai-prompt\ngenai-prompt_client=1.0.0",
+    "genai-schema.properties": "version=1.0.0\nclient=genai-schema\ngenai-schema_client=1.0.0",
+    "image.properties": "version=1.0.0-beta1\nclient=image\nimage_client=1.0.0-beta1",
+    "play-services-base.properties": "version=18.5.0\nclient=play-services-base\nplay-services-base_client=18.5.0",
+    "play-services-basement.properties": "version=18.9.0\nclient=play-services-basement\nplay-services-basement_client=18.9.0",
+    "play-services-mlkit-barcode-scanning.properties": "version=18.3.1\nclient=play-services-mlkit-barcode-scanning\nplay-services-mlkit-barcode-scanning_client=18.3.1",
+    "play-services-mlkit-text-recognition-common.properties": "version=19.1.0\nclient=play-services-mlkit-text-recognition-common\nplay-services-mlkit-text-recognition-common_client=19.1.0",
+    "play-services-mlkit-text-recognition.properties": "version=19.0.1\nclient=play-services-mlkit-text-recognition\nplay-services-mlkit-text-recognition_client=19.0.1",
+    "play-services-tasks.properties": "version=18.2.0\nclient=play-services-tasks\nplay-services-tasks_client=18.2.0",
+    "text-recognition-bundled-common.properties": "version=17.0.0\nclient=text-recognition-bundled-common\ntext-recognition-bundled-common_client=17.0.0",
+    "text-recognition.properties": "version=16.0.1\nclient=text-recognition\ntext-recognition_client=16.0.1",
+    "transport-api.properties": "version=2.2.1\nclient=transport-api\ntransport-api_client=2.2.1",
+    "transport-backend-cct.properties": "version=2.3.3\nclient=transport-backend-cct\ntransport-backend-cct_client=2.3.3",
+    "transport-runtime.properties": "version=2.2.6\nclient=transport-runtime\ntransport-runtime_client=2.2.6",
+    "vision-common.properties": "version=17.3.0\nclient=vision-common\nvision-common_client=17.3.0",
+    "vision-interfaces.properties": "version=16.3.0\nclient=vision-interfaces\nvision-interfaces_client=16.3.0"
+  },
+  "flutter_notice_packages": [
+    "aFileChooser",
+    "abseil-cpp",
+    "accessibility",
+    "angle",
+    "args",
+    "async",
+    "boolean_selector",
+    "boringssl",
+    "brotli",
+    "ceval",
+    "characters",
+    "clock",
+    "collection",
+    "cpu_features",
+    "cross_file",
+    "crypto",
+    "csslib",
+    "dart",
+    "dbus",
+    "double-conversion",
+    "engine",
+    "etc1",
+    "etc_decoder",
+    "expat",
+    "fake_async",
+    "fallback_root_certificates",
+    "ffi",
+    "ffx_spd",
+    "fiat",
+    "file_picker",
+    "file_selector_linux",
+    "file_selector_macos",
+    "file_selector_platform_interface",
+    "file_selector_windows",
+    "flatbuffers",
+    "flutter",
+    "flutter_lints",
+    "flutter_markdown",
+    "flutter_plugin_android_lifecycle",
+    "flutter_svg",
+    "freetype2",
+    "fuchsia_sdk",
+    "glfw",
+    "glslang",
+    "harfbuzz",
+    "html",
+    "http",
+    "http_parser",
+    "icu",
+    "image_picker",
+    "image_picker_for_web",
+    "image_picker_linux",
+    "image_picker_macos",
+    "image_picker_platform_interface",
+    "image_picker_windows",
+    "include",
+    "inja",
+    "json",
+    "khronos",
+    "leak_tracker",
+    "leak_tracker_flutter_testing",
+    "leak_tracker_testing",
+    "libXNVCtrl",
+    "libcxx",
+    "libcxxabi",
+    "libjpeg-turbo",
+    "libjxl",
+    "libpng",
+    "libtess2",
+    "libwebp",
+    "lints",
+    "llvm_libc",
+    "lunarg-vulkantools",
+    "markdown",
+    "matcher",
+    "material_color_utilities",
+    "meta",
+    "mime",
+    "mobile_scanner",
+    "path",
+    "path_parsing",
+    "path_provider",
+    "path_provider_android",
+    "path_provider_foundation",
+    "path_provider_linux",
+    "path_provider_platform_interface",
+    "path_provider_windows",
+    "perfetto",
+    "petitparser",
+    "pkg",
+    "platform",
+    "plugin_platform_interface",
+    "rapidjson",
+    "shaderc",
+    "skia",
+    "source_span",
+    "spirv-cross",
+    "spring_animation",
+    "sqlite",
+    "stack_trace",
+    "stream_channel",
+    "string_scanner",
+    "swiftshader",
+    "term_glyph",
+    "test_api",
+    "tonic",
+    "typed_data",
+    "vector_graphics",
+    "vector_graphics_codec",
+    "vector_graphics_compiler",
+    "vector_math",
+    "video_player",
+    "video_player_android",
+    "video_player_avfoundation",
+    "video_player_platform_interface",
+    "video_player_web",
+    "vm_service",
+    "vulkan",
+    "vulkan-headers",
+    "vulkan-utility-libraries",
+    "vulkan-validation-layers",
+    "vulkan_memory_allocator",
+    "web",
+    "web_locale_keymap",
+    "web_test_fonts",
+    "web_unicode",
+    "win32",
+    "wuffs",
+    "xdg_directories",
+    "xml",
+    "xxhash",
+    "zlib"
+  ],
+  "google_sdk_model_assets": {
+    "assets/mlkit-google-ocr-models/aksara/aksara_page_layout_analysis_rpn_gcn.binarypb": {
+      "bytes": 276,
+      "sha256": "b2963b78c7e55fdfd5ed82ca60f045aace7a7e373b5d93254e9ac979dcb5bb67"
+    },
+    "assets/mlkit-google-ocr-models/aksara/aksara_page_layout_analysis_ti_rpn_gcn.binarypb": {
+      "bytes": 278,
+      "sha256": "d448c5de8d480d491ac128657926e6253a770baa90afb0e97a67740c93c1e9f3"
+    },
+    "assets/mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/assets.extra/LabelMap.pb": {
+      "bytes": 3809,
+      "sha256": "c6d345043a561f9dfdb1472cfca7cdda0128b19cb6909c67032c5783077c92b3"
+    },
+    "assets/mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/conv_model.fb": {
+      "bytes": 40848,
+      "sha256": "64aba719b4ed1ee5b3d4886c5aaf0b1ac051bf5879e9b08e861e0e29e20a08a7"
+    },
+    "assets/mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc/optical/lstm_model.fb": {
+      "bytes": 309568,
+      "sha256": "0ed62e4fbe0fc5c4090aec473b136e188f828590765c028382358daddb3ccb6e"
+    },
+    "assets/mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/Latn_ctc_cpu.binarypb": {
+      "bytes": 333,
+      "sha256": "a1dce9a376905a597366f6c9a0b3723205486880e176869e1ad65e92d68e068b"
+    },
+    "assets/mlkit-google-ocr-models/gocr/gocr_models/line_recognition_legacy_mobile/tflite_langid.tflite": {
+      "bytes": 315520,
+      "sha256": "7f931f6f7c1dd0ec591ace7780df91645a450fafc83505f3ff45ce5ef7c8441b"
+    },
+    "assets/mlkit-google-ocr-models/gocr/layout/line_clustering_custom_ops/model.tflite": {
+      "bytes": 129612,
+      "sha256": "ecda697ed244c5762410e0497878eabcda5f8b0682fb7c3800cd88a7f45dd8e6"
+    },
+    "assets/mlkit-google-ocr-models/gocr/layout/line_splitting_custom_ops/model.tflite": {
+      "bytes": 114384,
+      "sha256": "f42197e656972c330bb9f092edbe298b4a6c2fcd808ff6d614381311f8dd22a7"
+    },
+    "assets/mlkit-google-ocr-models/taser/detector/region_proposal_text_detector_tflite_vertical_mbv2_v1.bincfg": {
+      "bytes": 452,
+      "sha256": "7ac2d4c04fb2fe0cd5c33e3030d9276c40286c73f97c2daa3ab94ea8c3f314c3"
+    },
+    "assets/mlkit-google-ocr-models/taser/detector/rpn_text_detector_mobile_space_to_depth_quantized_mbv2_v1.tflite": {
+      "bytes": 340760,
+      "sha256": "eb811a1290738f131e4005d8a1d63ef21770866414b847190a932f0b56c0d18f"
+    },
+    "assets/mlkit-google-ocr-models/taser/rpn_text_detection_tflite_mobile_mbv2.binarypb": {
+      "bytes": 194,
+      "sha256": "86660be29934bdd123a65ea30ec09eaa66481a7ac2def8e8f376e78484f8774a"
+    },
+    "assets/mlkit-google-ocr-models/taser/segmenter/tflite_script_detector_0.3.bincfg": {
+      "bytes": 1118,
+      "sha256": "d4223c23cd8ee3d3d4999d4e10bb16ec0b8119f8812e5e66e64e907c5508f21b"
+    },
+    "assets/mlkit-google-ocr-models/taser/segmenter/tflite_script_detector_0.3.conv_model": {
+      "bytes": 40808,
+      "sha256": "16be9fc0c0c9429cc3714d5d2e8662c53bd28cf0031375e237db288dc8da8d5f"
+    },
+    "assets/mlkit-google-ocr-models/taser/segmenter/tflite_script_detector_0.3.lstm_model": {
+      "bytes": 161448,
+      "sha256": "2281a01686f9ff9164f2a12ed743818e2b8e0af6ae7c73240924d70342d3f2cb"
+    },
+    "assets/mlkit-google-ocr-models/taser/taser_script_identification_tflite_mobile.binarypb": {
+      "bytes": 136,
+      "sha256": "a3ebf2720f86e1440e42604f8bd48194111e152fa93886f987655f01a9336d32"
+    },
+    "assets/mlkit-google-ocr-models/taser_tflite_gocrlatin_mbv2_scriptid_aksara_layout_gcn_mobile_engine.binarypb": {
+      "bytes": 13178,
+      "sha256": "78210a92ad8ff692898e15d37718094c179149c9546a8fd53759b22939d39348"
+    },
+    "assets/mlkit-google-ocr-models/taser_tflite_gocrlatin_mbv2_scriptid_aksara_layout_gcn_mobile_engine_ti.binarypb": {
+      "bytes": 13183,
+      "sha256": "bfd6e9cb8ed0536d03fc9c06a31bc79de3996bc7dcfbe9f4cc19f819231b7d0a"
+    },
+    "assets/mlkit-google-ocr-models/taser_tflite_gocrlatin_mbv2_scriptid_aksara_layout_gcn_mobile_recognizer.binarypb": {
+      "bytes": 233,
+      "sha256": "e80538539371576a5ad7dd58ed314a4f4d9fd9fca7ad73efdac476a6c3eb1ab4"
+    },
+    "assets/mlkit-google-ocr-models/taser_tflite_gocrlatin_mbv2_scriptid_aksara_layout_gcn_mobile_runner.binarypb": {
+      "bytes": 331,
+      "sha256": "32c2c1b72ba32605c23a96a8b7bf4ebf8f5a916df6cd672724556a17d3d6c59e"
+    },
+    "assets/mlkit-google-ocr-models/taser_tflite_gocrlatin_mbv2_scriptid_aksara_layout_gcn_mobile_runner_ti.binarypb": {
+      "bytes": 334,
+      "sha256": "2c8581869ebb972a2d82403c9cd871a1d4c8d6419ae371fc1d859ad2bce2d5dc"
+    },
+    "assets/mlkit_barcode_models/barcode_ssd_mobilenet_v1_dmp25_quant.tflite": {
+      "bytes": 390456,
+      "sha256": "6c7b209f4256ca4521d86f83d00904ada1a6a443010698463b750d757fae15a4"
+    },
+    "assets/mlkit_barcode_models/oned_auto_regressor_mobile.tflite": {
+      "bytes": 213880,
+      "sha256": "8e07cd3b38da1ded3c07d6c81d06990cbdfa284c214557b94e106372e0497442"
+    },
+    "assets/mlkit_barcode_models/oned_feature_extractor_mobile.tflite": {
+      "bytes": 276552,
+      "sha256": "981c89dcca6aac10c7ff7304933747f6936292b6395d02ee944e6fbc73b3c92b"
+    }
+  },
+  "license_clearance": "not established by inventory",
+  "mpl_notice_packages": [
+    "dbus",
+    "fallback_root_certificates"
+  ],
+  "native_libraries": {
+    "lib/arm64-v8a/libVkLayer_khronos_validation.so": {
+      "bytes": 14827176,
+      "sha256": "d64f9491ff30c28cf2f6e72768e5095a666ba1c67786c2c5d8b7ab37bba5ba69"
+    },
+    "lib/arm64-v8a/libathena_native.so": {
+      "bytes": 11541056,
+      "sha256": "e8fa401d0522f0a3637475a32ed6d217609f1b6377c12773752e94a9d219dab5"
+    },
+    "lib/arm64-v8a/libbarhopper_v3.so": {
+      "bytes": 4946720,
+      "sha256": "ec09597e9eb3aee0eb55ae3366da0d4ba416f5aa35a1af0b3811f50ff46743a1"
+    },
+    "lib/arm64-v8a/libflutter.so": {
+      "bytes": 40337008,
+      "sha256": "95a082e7b2a632f897ff53dc1942753cb2c852ee12b918c85f2d7538ab7dd2f1"
+    },
+    "lib/arm64-v8a/libimage_processing_util_jni.so": {
+      "bytes": 32544,
+      "sha256": "f0e4611db0d6b68942d8ba6977519f3dd1cdbffa87b7fc16d8006696ba954af4"
+    },
+    "lib/arm64-v8a/libmlkit_google_ocr_pipeline.so": {
+      "bytes": 11064544,
+      "sha256": "fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646"
+    },
+    "lib/arm64-v8a/libsurface_util_jni.so": {
+      "bytes": 4896,
+      "sha256": "6cb2eac3c68e6a82ce2a5ea5aba86749eb8c609914392e125f6cdfbc208992f8"
+    },
+    "lib/armeabi-v7a/libathena_native.so": {
+      "bytes": 6183292,
+      "sha256": "aabaf9b22ffa6480059d3dd06ccb4016406d24d40d99b0fa3305f1d9579b4cb1"
+    },
+    "lib/armeabi-v7a/libbarhopper_v3.so": {
+      "bytes": 3244440,
+      "sha256": "b3c162c69e4906b816227ae116bfd8b9ff19cfdd58a3de0c9a9b110e030063e9"
+    },
+    "lib/armeabi-v7a/libimage_processing_util_jni.so": {
+      "bytes": 24448,
+      "sha256": "7467e79ba28f412ce46f24dfae5a0479e0bd20b94d834963d1ac4fdb19e406c1"
+    },
+    "lib/armeabi-v7a/libmlkit_google_ocr_pipeline.so": {
+      "bytes": 6781940,
+      "sha256": "06b9e2f587e401c6446aa0db344bb31b622957a2d04aa4eac03cde8b3a6ed78a"
+    },
+    "lib/armeabi-v7a/libsurface_util_jni.so": {
+      "bytes": 3460,
+      "sha256": "ee762c748052666a20c3cffbffb8acef9a405b873d13fb1479cef63fff7aaea0"
+    },
+    "lib/x86/libathena_native.so": {
+      "bytes": 10305676,
+      "sha256": "31d59f7153cd17e921e15b5233abf165c48b4ce66b2ee3d703a8427301322bf0"
+    },
+    "lib/x86/libbarhopper_v3.so": {
+      "bytes": 6122368,
+      "sha256": "212dad60137637d3cbaf1ba5fd9d2c0e163c67731ed3a86ecb5d9f8bb9a60c3b"
+    },
+    "lib/x86/libimage_processing_util_jni.so": {
+      "bytes": 41276,
+      "sha256": "c7164d82c027179a1c7448b9805a555769a2c6789709bb8fbc29311e4d0437e3"
+    },
+    "lib/x86/libmlkit_google_ocr_pipeline.so": {
+      "bytes": 11561048,
+      "sha256": "50b7ee3a7efe130ae236456f5d953bc91fa9c3fbb17a38d78e79148bf3e6c2d7"
+    },
+    "lib/x86/libsurface_util_jni.so": {
+      "bytes": 3812,
+      "sha256": "516fc48059f0b1064057eaaf0c9916e28610dec07b73839ab345bc9feee9a598"
+    },
+    "lib/x86_64/libathena_native.so": {
+      "bytes": 11894312,
+      "sha256": "f479c4318480dfea68fba5b26f512f3b9ba0adbc77719378b2827bc9cbf1aaa7"
+    },
+    "lib/x86_64/libbarhopper_v3.so": {
+      "bytes": 5909280,
+      "sha256": "6c5deea87d962af008fd48c3229db13ab68eef2e9feeccb2df5b33a920c0579a"
+    },
+    "lib/x86_64/libflutter.so": {
+      "bytes": 41454168,
+      "sha256": "81cd13152567e3d6b55b0035040a9595586b5983661698b8a774951bcbdb5a3e"
+    },
+    "lib/x86_64/libimage_processing_util_jni.so": {
+      "bytes": 49496,
+      "sha256": "f5d02c9c50c33a45c2125f63f4d6c954aec0e9b1a6ade25074f146ed92264efe"
+    },
+    "lib/x86_64/libmlkit_google_ocr_pipeline.so": {
+      "bytes": 11626128,
+      "sha256": "3ddffb498b60f7f9512e341d4ee3abe4e1580c4fd65ef9b2c8ce9e490de467d8"
+    },
+    "lib/x86_64/libsurface_util_jni.so": {
+      "bytes": 4912,
+      "sha256": "84d8ca201f2160b2ca3a5bd2886994f7287ee7cd09fe73b081f5b236dda8496d"
+    }
+  },
+  "notice_files": {
+    "META-INF/androidx/annotation/annotation/LICENSE.txt": {
+      "bytes": 10175,
+      "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "META-INF/third_party_licenses/com.google.mlkit/genai-schema/third_party_licenses.json": {
+      "bytes": 3561,
+      "sha256": "7795221b8747a52ebb2f655587bdb0a53baa065c239df93016a7d5a2403df77e"
+    },
+    "META-INF/third_party_licenses/com.google.mlkit/genai-schema/third_party_licenses.txt": {
+      "bytes": 281705,
+      "sha256": "5365694842a146d3494e084a2dfe6e069beb2fa864d5d0e514e2e7066fb0e7f6"
+    },
+    "assets/flutter_assets/NOTICES.Z": {
+      "bytes": 89491,
+      "sha256": "7300cebe7276d903fefa79c7041cdb840d4a9d28c0d6e46d01b141cbcc980e22"
+    },
+    "assets/llama-cpp-LICENSE": {
+      "bytes": 1078,
+      "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+    },
+    "assets/tinyasr-LICENSE": {
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  },
+  "other_model_files": [],
+  "project_notices_present": false,
+  "zip_entries": 555,
+  "provenance": {
+    "run": 53277123208,
+    "artifact": 18457372338,
+    "commit": "b911b6a21997058c2dd1885c8ea98159a6dbe826",
+    "zip_sha256": "c4d1ead57b7d4c26ba510be951e4ccce8cf0da294351323fde993f2e8e069a4e",
+    "ci_resolved_dart_packages": [
+      {
+        "name": "args",
+        "version": "2.7.0"
+      },
+      {
+        "name": "async",
+        "version": "2.13.0"
+      },
+      {
+        "name": "boolean_selector",
+        "version": "2.1.2"
+      },
+      {
+        "name": "characters",
+        "version": "1.4.0"
+      },
+      {
+        "name": "clock",
+        "version": "1.1.2"
+      },
+      {
+        "name": "collection",
+        "version": "1.19.1"
+      },
+      {
+        "name": "cross_file",
+        "version": "0.3.5+2"
+      },
+      {
+        "name": "crypto",
+        "version": "3.0.8"
+      },
+      {
+        "name": "csslib",
+        "version": "1.0.2"
+      },
+      {
+        "name": "dbus",
+        "version": "0.7.15"
+      },
+      {
+        "name": "fake_async",
+        "version": "1.3.3"
+      },
+      {
+        "name": "ffi",
+        "version": "2.2.0"
+      },
+      {
+        "name": "file_picker",
+        "version": "10.3.10"
+      },
+      {
+        "name": "file_selector_linux",
+        "version": "0.9.4"
+      },
+      {
+        "name": "file_selector_macos",
+        "version": "0.9.4+4"
+      },
+      {
+        "name": "file_selector_platform_interface",
+        "version": "2.7.0"
+      },
+      {
+        "name": "file_selector_windows",
+        "version": "0.9.3+5"
+      },
+      {
+        "name": "flutter",
+        "version": "0.0.0"
+      },
+      {
+        "name": "flutter_lints",
+        "version": "5.0.0"
+      },
+      {
+        "name": "flutter_markdown",
+        "version": "0.7.7+1"
+      },
+      {
+        "name": "flutter_plugin_android_lifecycle",
+        "version": "2.0.31"
+      },
+      {
+        "name": "flutter_svg",
+        "version": "2.2.3"
+      },
+      {
+        "name": "flutter_test",
+        "version": "0.0.0"
+      },
+      {
+        "name": "flutter_web_plugins",
+        "version": "0.0.0"
+      },
+      {
+        "name": "html",
+        "version": "0.15.8"
+      },
+      {
+        "name": "http",
+        "version": "1.7.0"
+      },
+      {
+        "name": "http_parser",
+        "version": "4.1.3"
+      },
+      {
+        "name": "image_picker",
+        "version": "1.2.1"
+      },
+      {
+        "name": "image_picker_android",
+        "version": "0.8.13+1"
+      },
+      {
+        "name": "image_picker_for_web",
+        "version": "3.1.1"
+      },
+      {
+        "name": "image_picker_ios",
+        "version": "0.8.13"
+      },
+      {
+        "name": "image_picker_linux",
+        "version": "0.2.2"
+      },
+      {
+        "name": "image_picker_macos",
+        "version": "0.2.2"
+      },
+      {
+        "name": "image_picker_platform_interface",
+        "version": "2.11.1"
+      },
+      {
+        "name": "image_picker_windows",
+        "version": "0.2.2"
+      },
+      {
+        "name": "leak_tracker",
+        "version": "10.0.9"
+      },
+      {
+        "name": "leak_tracker_flutter_testing",
+        "version": "3.0.9"
+      },
+      {
+        "name": "leak_tracker_testing",
+        "version": "3.0.1"
+      },
+      {
+        "name": "lints",
+        "version": "5.1.1"
+      },
+      {
+        "name": "markdown",
+        "version": "7.3.0"
+      },
+      {
+        "name": "matcher",
+        "version": "0.12.17"
+      },
+      {
+        "name": "material_color_utilities",
+        "version": "0.11.1"
+      },
+      {
+        "name": "meta",
+        "version": "1.16.0"
+      },
+      {
+        "name": "mime",
+        "version": "2.1.0"
+      },
+      {
+        "name": "mobile_scanner",
+        "version": "6.0.11"
+      },
+      {
+        "name": "path",
+        "version": "1.9.1"
+      },
+      {
+        "name": "path_parsing",
+        "version": "1.1.0"
+      },
+      {
+        "name": "path_provider",
+        "version": "2.1.5"
+      },
+      {
+        "name": "path_provider_android",
+        "version": "2.2.19"
+      },
+      {
+        "name": "path_provider_foundation",
+        "version": "2.4.2"
+      },
+      {
+        "name": "path_provider_linux",
+        "version": "2.2.1"
+      },
+      {
+        "name": "path_provider_platform_interface",
+        "version": "2.1.2"
+      },
+      {
+        "name": "path_provider_windows",
+        "version": "2.3.0"
+      },
+      {
+        "name": "petitparser",
+        "version": "7.0.2"
+      },
+      {
+        "name": "platform",
+        "version": "3.1.6"
+      },
+      {
+        "name": "plugin_platform_interface",
+        "version": "2.1.8"
+      },
+      {
+        "name": "sky_engine",
+        "version": "0.0.0"
+      },
+      {
+        "name": "source_span",
+        "version": "1.10.1"
+      },
+      {
+        "name": "stack_trace",
+        "version": "1.12.1"
+      },
+      {
+        "name": "stream_channel",
+        "version": "2.1.4"
+      },
+      {
+        "name": "string_scanner",
+        "version": "1.4.1"
+      },
+      {
+        "name": "term_glyph",
+        "version": "1.2.2"
+      },
+      {
+        "name": "test_api",
+        "version": "0.7.4"
+      },
+      {
+        "name": "typed_data",
+        "version": "1.4.0"
+      },
+      {
+        "name": "vector_graphics",
+        "version": "1.1.19"
+      },
+      {
+        "name": "vector_graphics_codec",
+        "version": "1.1.13"
+      },
+      {
+        "name": "vector_graphics_compiler",
+        "version": "1.1.19"
+      },
+      {
+        "name": "vector_math",
+        "version": "2.1.4"
+      },
+      {
+        "name": "video_player",
+        "version": "2.10.1"
+      },
+      {
+        "name": "video_player_android",
+        "version": "2.8.15"
+      },
+      {
+        "name": "video_player_avfoundation",
+        "version": "2.8.4"
+      },
+      {
+        "name": "video_player_platform_interface",
+        "version": "6.6.0"
+      },
+      {
+        "name": "video_player_web",
+        "version": "2.4.0"
+      },
+      {
+        "name": "vm_service",
+        "version": "15.0.0"
+      },
+      {
+        "name": "web",
+        "version": "1.1.1"
+      },
+      {
+        "name": "win32",
+        "version": "5.15.0"
+      },
+      {
+        "name": "xdg_directories",
+        "version": "1.1.0"
+      },
+      {
+        "name": "xml",
+        "version": "6.6.1"
+      }
+    ],
+    "flutter": "3.32.8",
+    "llama_cpp": "d979f2b176217a062c57c24355db8c1dc3dfc7d5",
+    "tinyasr": "82df8aaa266baacd80f54f80459028dd24e55b31"
+  }
+}
