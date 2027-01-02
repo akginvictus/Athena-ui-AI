@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athena_mobile/main.dart';
 import 'package:athena_mobile/native_inference.dart';
@@ -57,6 +58,27 @@ void main(){
     pending.complete('stale voice');await tester.pumpAndSettle();
     expect(saved,isNot(contains('stale voice')));
     expect(find.text('Hello! How can I help?',findRichText:true),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('Talk reports delayed playback failure and clears speaking state', (tester) async {
+    tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(393,900);
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(native,(call)async{
+      if(call.method=='tasks')return '[]';
+      if(call.method=='listen')return 'hello';
+      if(call.method=='speak')return 'offline UK';
+      if(call.method=='voicePlaying')throw PlatformException(code:'VOICE',message:'Playback failed');
+      return null;
+    });
+    addTearDown(()=>messenger.setMockMethodCallHandler(native,null));
+    await tester.pumpWidget(const AthenaApp());await tester.pumpAndSettle();
+    await tester.tap(find.text('Talk'));await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Start voice turn'));await tester.pump();
+    await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+    expect(find.text('Offline speech playback failed. Check your selected voice.'),findsOneWidget);
+    expect(find.text('Ready to talk'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
 

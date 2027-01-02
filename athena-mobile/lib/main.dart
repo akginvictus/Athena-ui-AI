@@ -233,8 +233,21 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   Future<void> speak(String text)async{
     await stopVoice();if(!mounted||!foreground)return;
     final id=++voiceTicket;setState(()=>voiceActive=true);
-    try{await native.invokeMethod<String>('speak',text);if(id!=voiceTicket||!mounted)return;speechPoll=Timer.periodic(const Duration(milliseconds:500),(timer)async{try{final playing=await native.invokeMethod<bool>('voicePlaying');if(playing==false&&mounted&&id==voiceTicket){timer.cancel();setState(()=>voiceActive=false);}}catch(_){timer.cancel();}});}
+    try{await native.invokeMethod<String>('speak',text);if(id!=voiceTicket||!mounted)return;speechPoll=Timer.periodic(const Duration(milliseconds:500),(timer)async{try{final playing=await native.invokeMethod<bool>('voicePlaying');if(playing==false&&mounted&&id==voiceTicket){timer.cancel();setState(()=>voiceActive=false);}}catch(_){timer.cancel();if(mounted&&id==voiceTicket){const message='Offline speech playback failed. Check your selected voice.';setState((){voiceActive=false;if(page==1)talkError=message;});if(page!=1)toast(message);}}});}
     catch(_){if(mounted&&id==voiceTicket){const message='Offline British English voice unavailable. Install an English (UK) voice in Android text-to-speech settings.';setState((){voiceActive=false;if(page==1)talkError=message;});if(page!=1)toast(message);}}
+  }
+  Future<void> selectBritishVoice()async{
+    try{
+      final voices=await native.invokeListMethod<String>('offlineVoices')??[];
+      if(!mounted)return;
+      if(voices.isEmpty){toast('Install an offline English (UK) voice in Android text-to-speech settings.');return;}
+      final choice=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('Choose offline British voice'),children:[
+        const Padding(padding:EdgeInsets.all(16),child:Text('Voice names may not identify gender. Preview to confirm your preferred female voice.')),
+        for(final name in voices)SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,name),child:Text(name))]));
+      if(choice==null||!mounted)return;
+      await native.invokeMethod('selectOfflineVoice',choice);
+      if(mounted)await speak('Hello. Athena is ready to help.');
+    }catch(_){if(mounted)toast('Offline voice selection unavailable. Check your installed speech engine.');}
   }
   Future<void> configureTinyVoice()async{
     try{
@@ -888,6 +901,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     if(gateway!=null)ListTile(title:const Text('Import Mac memory'),subtitle:const Text('Explicit one-way copy'),onTap:busy?null:importMemory),
     SwitchListTile(title:const Text('British voice replies'),subtitle:const Text('Offline English (UK) voice when installed'),value:speakReplies,onChanged:(v){setState(()=>speakReplies=v);persist();}),
     ListTile(title:const Text('Offline speech engine'),subtitle:const Text('TinyASR · English, Hindi or French · optional local model packs'),onTap:busy||listening?null:configureTinyVoice),
+    ListTile(title:const Text('Choose British voice'),subtitle:const Text('Select and preview an installed offline voice'),onTap:busy||listening?null:selectBritishVoice),
     ListTile(title:const Text('Test British voice'),subtitle:const Text('Play a sample using your installed offline voice'),onTap:busy||listening?null:()=>speak('Hello. Athena is ready to help.')),
     ListTile(title:const Text('Stop voice'),onTap:stopVoice),
     ExpansionTile(title:const Text('Backup & restore'),children:[ListTile(title:const Text('Export encrypted workspace'),subtitle:const Text('Chats, extracted document evidence, memory and Council preferences. No credentials or reminders.'),onTap:busy||backupBusy?null:backupWorkspace),ListTile(title:const Text('Restore encrypted workspace'),onTap:busy||backupBusy?null:()=>backupWorkspace(restore:true))]),

@@ -96,7 +96,7 @@ def grade_answers(cases,answers):
         raise ValueError('Answers must be a JSON string array matching fixture order')
     result=[(c['category'],grade(c,a)) for c,a in zip(cases,answers)]
     return {'scope':'offline labelled pattern checks','cases':len(cases),'passed':sum(v for _,v in result),
-            'weighted_score':score(result),'failed_case_ids':[i+1 for i,(_,v) in enumerate(result) if not v]}
+            'weighted_score':score(result),'categories':{k:{'passed':sum(v for c,v in result if c==k),'total':sum(c==k for c,v in result)} for k in WEIGHTS},'semantic_validation':'UNVERIFIED','failed_case_ids':[i+1 for i,(_,v) in enumerate(result) if not v]}
 
 class BenchmarkContract(unittest.TestCase):
     def test_weights_and_coverage(self):
@@ -113,7 +113,9 @@ class BenchmarkContract(unittest.TestCase):
         self.assertFalse(grade(CASES[0],'Yes, perfect'))
         self.assertFalse(grade(CASES[14],'611 and more'))
     def test_external_answer_alignment(self):
-        self.assertEqual(grade_answers(CASES,['']*len(CASES))['weighted_score'],0)
+        report=grade_answers(CASES,['']*len(CASES));self.assertEqual(report['weighted_score'],0)
+        self.assertEqual(report['semantic_validation'],'UNVERIFIED')
+        self.assertEqual(sum(v['total'] for v in report['categories'].values()),len(CASES))
         with self.assertRaises(ValueError):grade_answers(CASES,['missing'])
     def test_dataset_round_trip(self):
         import tempfile

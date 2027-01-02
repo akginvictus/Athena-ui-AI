@@ -11,6 +11,7 @@ import android.speech.SpeechRecognizer
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.os.Bundle
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
@@ -246,17 +247,44 @@ class MainActivity: FlutterActivity() {
         }
     }
     private var voiceEpoch=0
+    private var pendingSpeech: String?=null
+    private var playbackError: String?=null
+    private val voicePrefs by lazy { getSharedPreferences("athena_offline_voice", MODE_PRIVATE) }
+    private fun offlineVoices(engine:TextToSpeech)=engine.voices.orEmpty().filter{
+        it.locale.language=="en" && it.locale.country=="GB" && !it.isNetworkConnectionRequired && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+    }.sortedWith(compareByDescending<android.speech.tts.Voice>{it.name.contains("female",true)}.thenBy{it.name})
+    private fun withVoice(result:MethodChannel.Result, action:(TextToSpeech)->Unit){
+        if(ttsReady && tts!=null){action(tts!!);return}
+        if(tts!=null){result.error("VOICE","Voice engine is starting. Retry shortly.",null);return}
+        tts=TextToSpeech(this){status->
+            android.os.Handler(mainLooper).post {
+                val engine=tts
+                if(status!=TextToSpeech.SUCCESS||engine==null){engine?.shutdown();tts=null;result.error("VOICE","Offline speech engine unavailable.",null);return@post}
+                ttsReady=true
+                engine.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
+                    override fun onStart(id:String?){}
+                    override fun onDone(id:String?){finish(id,null)}
+                    override fun onError(id:String?){finish(id,"Speech playback failed.")}
+                    override fun onStop(id:String?,interrupted:Boolean){finish(id,null)}
+                    private fun finish(id:String?,error:String?){runOnUiThread{if(id!=null&&pendingSpeech==id){pendingSpeech=null;playbackError=error}}}
+                })
+                action(engine)
+            }
+        }
+    }
     private fun say(text:String,result:MethodChannel.Result){
         val epoch=++voiceEpoch
-        fun speak(){
-            if(epoch!=voiceEpoch){result.success(null);return}
-            val engine=tts
-            val voice=engine?.voices?.filter{it.locale.language=="en"&&it.locale.country=="GB"&&!it.isNetworkConnectionRequired}?.sortedByDescending{if(it.name.contains("female",true))1 else 0}?.firstOrNull()
-            if(!ttsReady||engine==null||voice==null){result.error("VOICE","Install an offline English (United Kingdom) voice in Android text-to-speech settings.",null);return}
-            if(engine.setVoice(voice)!=TextToSpeech.SUCCESS){result.error("VOICE","Offline British English voice could not be selected.",null);return};engine.setSpeechRate(.92f)
-            if(engine.speak(text.take(3800),TextToSpeech.QUEUE_FLUSH,null,"athena")!=TextToSpeech.SUCCESS)result.error("VOICE","Speech playback failed.",null) else result.success(voice.name)
+        withVoice(result){engine->
+            if(epoch!=voiceEpoch){result.success(null);return@withVoice}
+            val voices=offlineVoices(engine)
+            val selected=voicePrefs.getString("voice",null)
+            val voice=if(selected==null)voices.firstOrNull() else voices.find{it.name==selected}
+            if(voice==null){result.error("VOICE","Select an installed offline English (UK) voice in Settings.",null);return@withVoice}
+            if(engine.setVoice(voice)!=TextToSpeech.SUCCESS){result.error("VOICE","Offline British English voice could not be selected.",null);return@withVoice}
+            engine.setSpeechRate(.92f)
+            val id="athena-$epoch";pendingSpeech=id;playbackError=null
+            if(engine.speak(text.take(3800),TextToSpeech.QUEUE_FLUSH,null,id)!=TextToSpeech.SUCCESS){pendingSpeech=null;result.error("VOICE","Speech playback failed.",null)}else result.success(voice.name)
         }
-        if(tts==null){tts=TextToSpeech(this){status->ttsReady=status==TextToSpeech.SUCCESS;runOnUiThread{ speak() }}}else speak()
     }
     private val nanoScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val nanoClient=lazy { Generation.getClient() }
@@ -299,13 +327,13 @@ class MainActivity: FlutterActivity() {
         }
     }
     override fun onStop(){
-        NativeRuntime.clearCache();TinyVoice.cancel();voiceEpoch++;tts?.stop()
+        NativeRuntime.clearCache();TinyVoice.cancel();voiceEpoch++;pendingSpeech=null;playbackError=null;tts?.stop()
         val pending=speechResult;speechResult=null
         speech?.cancel();speech?.destroy();speech=null;pending?.success(null)
         super.onStop()
     }
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=20)NativeRuntime.releaseWhenIdle()}
-    override fun onDestroy(){TinyVoice.cancel();NativeRuntime.cancel();NativeRuntime.releaseWhenIdle();speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
+    override fun onDestroy(){voiceEpoch++;pendingSpeech=null;TinyVoice.cancel();NativeRuntime.cancel();NativeRuntime.releaseWhenIdle();speechResult?.error("VOICE","Stopped",null);speechResult=null;speech?.destroy();tts?.shutdown();nanoScope.cancel();if(nanoClient.isInitialized())nanoClient.value.close();super.onDestroy()}
 
     override fun onResume(){super.onResume();try{Tasks.reschedule(this)}catch(_:Exception){}}
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -357,8 +385,10 @@ class MainActivity: FlutterActivity() {
                     "tinyVoiceConfigure" -> TinyVoice.configure(applicationContext,call.arguments as Map<*,*>,result)
                     "listen" -> dictation(result)
                     "speak" -> say(call.arguments as String,result)
-                    "voicePlaying" -> result.success(tts?.isSpeaking==true)
-                    "stopVoice" -> {TinyVoice.cancel();voiceEpoch++;tts?.stop();val pending=speechResult;speechResult=null;speech?.cancel();speech?.destroy();speech=null;pending?.success(null);result.success(null)}
+                    "voicePlaying" -> {val error=playbackError;if(error!=null){playbackError=null;result.error("VOICE",error,null)}else result.success(pendingSpeech!=null)}
+                    "offlineVoices" -> withVoice(result){engine->result.success(offlineVoices(engine).map{it.name})}
+                    "selectOfflineVoice" -> withVoice(result){engine->val name=call.arguments as String;if(offlineVoices(engine).none{it.name==name})result.error("VOICE","Voice no longer installed.",null)else{voicePrefs.edit().putString("voice",name).apply();result.success(null)}}
+                    "stopVoice" -> {TinyVoice.cancel();voiceEpoch++;pendingSpeech=null;playbackError=null;tts?.stop();val pending=speechResult;speechResult=null;speech?.cancel();speech?.destroy();speech=null;pending?.success(null);result.success(null)}
                     "loadWebKey" -> result.success(Vault.get(this,"webKey"))
                     "storeWebKey" -> { val k=call.arguments as String;require(k.length<=256 && !k.contains('\n') && !k.contains('\r'));Vault.put(this,"webKey",if(k.isEmpty()) null else k);result.success(null) }
                     "loadPair" -> result.success(Vault.get(this,"pair"))

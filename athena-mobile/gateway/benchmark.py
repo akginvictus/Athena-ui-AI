@@ -1,9 +1,9 @@
-"""50 synthetic retrieval checks. No personal data, model, or network."""
+"""Synthetic retrieval and scope checks. No personal data, model, or network."""
 import collections, json, pathlib, tempfile
 from mobile_gateway import load_core, ROOT
 
 def main():
-    core=load_core(ROOT/'Athena.v13.3.py')
+    core=load_core(ROOT/'Athena.v13.4.py')
     projects=['Orion','Zeus','Mercury','Venus','Neptune','Saturn','Apollo','Atlas','Helios','Gaia']
     scores=collections.defaultdict(lambda:[0,0])
     with tempfile.TemporaryDirectory() as d:
@@ -26,8 +26,17 @@ def main():
             for kind,prompt,line in checks:
                 sources=engine.query(prompt,[collection],10)['sources']
                 scores[kind][0]+=int(any(line in x['text'] for x in sources));scores[kind][1]+=1
+            other=base/'private';other.mkdir();(other/'Orion.txt').write_text('Project Orion has a budget of 999999 euros. Private sentinel SCOPE-PRIVATE.')
+            excluded=engine.connect(str(other));engine.scan()
+            result=engine.query('Project Orion budget',[collection],10)['sources']
+            scores['scope']=[int(bool(result) and all('SCOPE-PRIVATE' not in x['text'] for x in result)),1]
+            result=engine.query('Project Orion budget',[excluded],10)['sources']
+            scores['scope'][0]+=int(bool(result) and all('700000' not in x['text'] for x in result));scores['scope'][1]+=1
+            (docs/'Orion.txt').unlink();engine.scan()
+            result=engine.query('Project Orion budget',[collection],10)['sources']
+            scores['deleted'][0:]=[int(all('700000' not in x['text'] for x in result)),1]
         finally:engine.close()
     n=sum(v[1] for v in scores.values());hits=sum(v[0] for v in scores.values())
     print(json.dumps({'scope':'synthetic keyword retrieval only, not answer faithfulness','questions':n,'hits':hits,'by_category':dict(scores)},indent=2))
-    return int(any(h/t<.9 for h,t in scores.values()))
+    return int(any(h!=t for h,t in scores.values()))
 if __name__=='__main__':raise SystemExit(main())
