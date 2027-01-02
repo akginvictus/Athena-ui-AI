@@ -48,6 +48,20 @@ jobs:
           mkdir -p dist
           cp "$RUNNER_TEMP/athena_mobile/build/app/outputs/flutter-apk/app-debug.apk" dist/Athena.Mobile.apk
           (cd dist && sha256sum Athena.Mobile.apk > SHA256SUMS)
+      - name: Inventory binary and resolved dependencies
+        run: |
+          mkdir -p audit
+          python3 athena-mobile/tools/audit_apk.py dist/Athena.Mobile.apk --require-project-notices > audit/apk-inventory.json
+          BUILD="$RUNNER_TEMP/athena_mobile"
+          cp "$BUILD/pubspec.lock" audit/
+          (cd "$BUILD" && flutter pub deps --json) > audit/dart-dependencies.json
+          (cd "$BUILD/android" && ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon) > audit/gradle-runtime-dependencies.txt
+          cp dist/SHA256SUMS audit/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Athena-Binary-Audit
+          path: audit/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Athena-Mobile-APK
