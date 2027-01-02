@@ -37,6 +37,10 @@ git -C "$CPP/llama.cpp" checkout --detach FETCH_HEAD
 test "$(git -C "$CPP/llama.cpp" rev-parse HEAD)" = d979f2b176217a062c57c24355db8c1dc3dfc7d5
 mkdir -p "$OUT/android/app/src/main/assets"
 cp "$CPP/llama.cpp/LICENSE" "$OUT/android/app/src/main/assets/llama-cpp-LICENSE"
+cp -R "$CPP/llama.cpp/licenses" "$OUT/android/app/src/main/assets/llama-cpp-licenses"
+for F in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do
+  cp "$SRC/../$F" "$OUT/android/app/src/main/assets/athena-$F"
+done
 # Optional engine; model weights are imported by the user, never bundled.
 if [[ "${ATHENA_TINYASR:-0}" == 1 ]]; then
   PIN=82df8aaa266baacd80f54f80459028dd24e55b31
@@ -81,6 +85,9 @@ import os, zipfile
 with zipfile.ZipFile("build/app/outputs/flutter-apk/app-debug.apk") as apk:
     assert "lib/arm64-v8a/libathena_native.so" in apk.namelist(), "Native ARM64 runtime missing"
     assert "assets/llama-cpp-LICENSE" in apk.namelist(), "Native dependency license missing"
+    assert "assets/llama-cpp-licenses/LICENSE-jsonhpp" in apk.namelist(), "Upstream license missing"
+    for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+        assert apk.read("assets/athena-" + name), "Project notice missing: " + name
     if os.environ.get("ATHENA_TINYASR")=="1":
         assert "assets/tinyasr-LICENSE" in apk.namelist(), "TinyASR licence missing"
 PYAPK

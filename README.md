@@ -328,3 +328,7 @@ node --test tests/chat.test.cjs
 The test suite covers the embedded client, persistence, search routing, spelling variants, provider request formats, source attribution, conflicting dates, saved research, job evidence, retrieval, model checks and file handling. Tests use temporary storage and simulated service responses. They do not download models or certify speech quality, GPU performance, live search accuracy or the accuracy of generated answers. See the [feature and policy comparison](docs/COMPARISON.md) for the scope of this release.
 
 Model weights, runtimes and third-party services are distributed separately under their own terms. This repository does not include a standalone macOS executable.
+
+## License
+
+Athena's original source is [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party licensing](THIRD_PARTY_NOTICES.md) for separate SDK, model and dependency terms.

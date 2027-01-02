@@ -1,0 +1,32 @@
+# Third-party licensing
+
+Athena's own source code is Apache-2.0. This does not relicense upstream code, SDKs, models, media, trademarks or user data. Preserve their original copyright and license notices. No model weights are bundled by the current v13 Android build.
+
+## Direct dependency screening
+
+| Component | Upstream license / terms | Distribution |
+| --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/d979f2b176217a062c57c24355db8c1dc3dfc7d5/LICENSE) | MIT | Pinned, compiled native Android runtime; retain LICENSE and upstream licenses/ |
+| [TinyASR](https://github.com/dkaraush/tinyasr/blob/82df8aaa266baacd80f54f80459028dd24e55b31/LICENSE) | Apache-2.0 | Optional pinned native library on Android/Mac; preserve source license; language packs separately licensed |
+| [Flutter](https://github.com/flutter/flutter/blob/master/LICENSE) / Dart | BSD-style | Flutter runtime and packages retain their own licenses |
+| [html](https://pub.dev/packages/html/license), [flutter_svg](https://pub.dev/packages/flutter_svg/license), [file_picker](https://pub.dev/packages/file_picker/license) | MIT | Dart dependencies |
+| [crypto](https://pub.dev/packages/crypto/license), [flutter_markdown](https://pub.dev/packages/flutter_markdown/license), [mobile_scanner](https://pub.dev/packages/mobile_scanner/license), [video_player](https://pub.dev/packages/video_player/license), [path_provider](https://pub.dev/packages/path_provider/license), [image_picker](https://pub.dev/packages/image_picker/license), [flutter_lints](https://pub.dev/packages/flutter_lints/license) | BSD-style | Dart dependencies; flutter_lints development only |
+| [pypdf](https://pypi.org/project/pypdf/), [ReportLab](https://pypi.org/project/reportlab/) | BSD-style | Optional Python document dependencies |
+| [Pillow](https://pillow.readthedocs.io/en/stable/about.html#license) | HPND-style | Optional Python document/image dependency |
+| [Google ML Kit](https://developers.google.com/ml-kit/terms) (GenAI Prompt 1.0.0, text-recognition 16.0.1) / Gemini Nano / AICore | Google SDK and service terms | Separate conditions; not relicensed as Apache-2.0; APK is not necessarily wholly open source |
+| [JUnit 4](https://github.com/junit-team/junit4/blob/main/LICENSE-junit.txt) | EPL-1.0 | Test-only; not application runtime |
+
+MIT, BSD-style, HPND-style and Apache-2.0 components can generally coexist with Apache-2.0 project code if all applicable upstream conditions are satisfied. This is a direct-dependency screening, not a legal certification. Exact pinned native license texts were inspected; package license pages describe upstream projects, not an exhaustive audit of every resolved version or binary.
+
+## External runtimes, models and assets
+
+Ollama, ComfyUI, operating-system frameworks, speech voices, Tailscale, FFmpeg and other independently installed tools retain their own terms. ComfyUI is not incorporated into Athena's Apache-licensed source merely by calling its local API. Model weights (including GGUF imports, Gemini Nano, TinyASR packs and image/video checkpoints) must be checked at the exact model/version and source before downloading or redistribution. Do not assume a model's code license applies to its weights. Do not redistribute restricted weights, credentials, personal data or third-party assets without permission. Athena branding is not a trademark license.
+
+## Release requirements
+
+- Keep this file, the project LICENSE and NOTICE, and all applicable upstream license texts with redistributions. Keep Flutter-generated license notices and native dependency notices in the APK; include project and relevant third-party notices in future Mac packages. Preserve upstream NOTICE text where required.
+- Before a new public binary release, resolve the exact dependency graph (Flutter, Gradle, native and Python), record versions and an SBOM, audit transitive and bundled native dependencies and SDK/asset/model redistribution rights, and verify notices inside the actual archive. Review any unknown or incompatible license before publishing.
+- Legacy APKs and Mac archives predate these repository notices; they are not retroactively repackaged. Source licensing does not certify their contents.
+- Check every dependency change; do not overwrite or remove copyright notices. Contributions must be authorized for Apache-2.0 distribution.
+
+Review scope: 2027-01-02; v13.4 direct manifests and pinned native sources. Full resolved-artifact audit remains open.
